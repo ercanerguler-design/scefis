@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify, type JWTPayload } from 'jose';
 import { query } from './db';
 import { HttpError } from './http';
+import { planInfo } from './plans';
 
 export const ROLES = ['company_admin', 'regional_manager', 'station_manager', 'employee'] as const;
 export type Role = (typeof ROLES)[number];
@@ -22,6 +23,8 @@ export interface Ctx {
   /** Kullanıcının erişebildiği aktif istasyonlar (şirket yöneticisi için hepsi) */
   stations: { id: string; name: string; code: string | null }[];
   stationIds: string[];
+  isSuperAdmin: boolean;
+  plan: ReturnType<typeof planInfo>;
 }
 
 export const isManager = (r: Role) => r !== 'employee';
@@ -62,7 +65,8 @@ export async function verifyToken(token: string, typ: 'session' | 'export'): Pro
 
 export async function loadCtx(userId: string): Promise<Ctx> {
   const [u] = await query(
-    `select u.id, u.full_name, u.email, m.company_id, m.role, c.name as company_name
+    `select u.id, u.full_name, u.email, u.is_super_admin, m.company_id, m.role, c.name as company_name,
+            c.plan, c.plan_expires_at
        from users u
        join memberships m on m.user_id = u.id
        join companies c on c.id = m.company_id
@@ -97,7 +101,13 @@ export async function loadCtx(userId: string): Promise<Ctx> {
     role,
     stations: stations.map((s) => ({ id: s.id, name: s.name, code: s.code })),
     stationIds: stations.map((s) => s.id as string),
+    isSuperAdmin: Boolean(u.is_super_admin),
+    plan: planInfo(u.plan, u.plan_expires_at),
   };
+}
+
+export function requireSuperAdmin(ctx: Ctx) {
+  if (!ctx.isSuperAdmin) throw new HttpError(403, 'Bu işlem yalnızca SCE yöneticilerine açıktır');
 }
 
 export async function requireAuth(req: Request): Promise<Ctx> {
@@ -115,7 +125,8 @@ export function requireRole(ctx: Ctx, ...roles: Role[]) {
 export function meDto(ctx: Ctx) {
   return {
     user: { id: ctx.userId, full_name: ctx.fullName, email: ctx.email },
-    company: { id: ctx.companyId, name: ctx.companyName },
+    company: { id: ctx.companyId, name: ctx.companyName, plan: ctx.plan },
+    is_super_admin: ctx.isSuperAdmin,
     role: ctx.role,
     role_label: ROLE_LABELS[ctx.role],
     stations: ctx.stations,

@@ -150,4 +150,63 @@ const wb2 = new ExcelJS.Workbook();
 await wb2.xlsx.load(empDl.data);
 ok(wb2.getWorksheet('Tüm Fişler').rowCount === 1 + 2 + 1, 'personelin raporunda yalnızca kendi fişleri var');
 
+// --- Şifre işlemleri ---
+ok((await api('/api/me/password', { token: empTok, method: 'POST', body: { current_password: 'yanlis', new_password: 'yenisifre123' } })).status === 400, 'yanlış mevcut şifre reddedilir');
+ok((await api('/api/me/password', { token: empTok, method: 'POST', body: { current_password: 'sifre123', new_password: 'yenisifre123' } })).status === 200, 'personel kendi şifresini değiştirir');
+ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'yenisifre123' } })).status === 200, 'yeni şifreyle giriş');
+const fg = await api('/api/auth/forgot', { method: 'POST', body: { email: empEmail } });
+const fg2 = await api('/api/auth/forgot', { method: 'POST', body: { email: `yok.${run}@test.com` } });
+ok(fg.status === 200 && fg2.status === 200 && fg.data.message === fg2.data.message, 'şifremi unuttum: hesap var/yok aynı yanıt');
+await api('/api/auth/forgot', { method: 'POST', body: { email: empEmail } });
+
+// --- Kayıt (self-signup) ---
+const regEmail = `kayit.${run}@test.com`;
+const reg = await api('/api/auth/register', { method: 'POST', body: { company_name: `Kayıt ${run}`, full_name: 'Kayıt Sahibi', email: regEmail, password: 'kayit1234', sector: 'Lojistik' } });
+ok(reg.status === 201 && reg.data.me.role === 'company_admin' && reg.data.me.company.plan.id === 'free', 'işletme kendi kaydolur (ücretsiz paket)');
+ok((await api('/api/auth/register', { method: 'POST', body: { company_name: 'x', full_name: 'x', email: regEmail, password: 'kayit1234' } })).status === 409, 'aynı e-postayla ikinci kayıt 409');
+const regTok = reg.data.token;
+ok((await api('/api/admin/companies', { token: regTok })).status === 403, 'normal şirket yöneticisi SCE yönetimine giremez');
+ok((await api('/api/admin/finance', { token: regTok })).status === 403, 'normal yönetici gelir-gidere giremez');
+ok((await api('/api/stations', { token: regTok })).data.stations.length === 1, 'kayıtla ilk istasyon açıldı, başka şirketin istasyonu görünmez');
+
+// --- SCE süper yönetici ---
+if (login.data.me.is_super_admin) {
+  const cos = await api('/api/admin/companies', { token: admin });
+  const regCo = cos.data.companies.find((c) => c.admin_email === regEmail);
+  ok(cos.status === 200 && regCo, 'süper admin tüm şirketleri görür');
+  const pl = await api(`/api/admin/companies/${regCo.id}`, { token: admin, method: 'PATCH', body: { plan: 'chain', plan_expires_at: '2027-12-31T23:59:59+03:00' } });
+  ok(pl.status === 200, 'paket atandı');
+  ok((await api('/api/me', { token: regTok })).data.company.plan.id === 'chain', 'müşteri yeni paketini görür');
+
+  const nc = await api('/api/admin/companies', { token: admin, method: 'POST', body: { company_name: `Elle ${run}`, full_name: 'Elle Yönetici', email: `elle.${run}@test.com`, password: 'elle1234', plan: 'starter' } });
+  ok(nc.status === 201, 'süper admin elle şirket oluşturur');
+  const ncLogin = await api('/api/auth/login', { method: 'POST', body: { email: `elle.${run}@test.com`, password: 'elle1234' } });
+  ok(ncLogin.status === 200 && ncLogin.data.me.company.plan.id === 'starter', 'elle oluşturulan yönetici girer, paketi doğru');
+
+  const users = await api(`/api/admin/users?q=${encodeURIComponent(empEmail)}`, { token: admin });
+  const u = users.data.users[0];
+  ok(users.status === 200 && u?.email === empEmail && u.reset_requested === true, 'üye listesi + açık şifre talebi');
+  const reqs = await api('/api/admin/reset-requests', { token: admin });
+  ok(reqs.data.requests.filter((r) => r.email === empEmail && r.status === 'open').length === 1, 'şifre talebi tekilleştirildi');
+  ok((await api(`/api/admin/users/${u.id}`, { token: admin, method: 'PATCH', body: { password: 'admindenyeni1' } })).status === 200, 'süper admin şifre sıfırlar');
+  ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'admindenyeni1' } })).status === 200, 'sıfırlanan şifreyle giriş');
+  const reqs2 = await api('/api/admin/reset-requests', { token: admin });
+  ok(reqs2.data.requests.filter((r) => r.email === empEmail && r.status === 'open').length === 0, 'sıfırlama talebi otomatik kapandı');
+  ok((await api(`/api/admin/users/${login.data.me.user.id}`, { token: admin, method: 'PATCH', body: { is_active: false } })).status === 400, 'süper admin kendini durduramaz');
+  await api(`/api/admin/users/${u.id}`, { token: admin, method: 'PATCH', body: { is_active: false } });
+  ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'admindenyeni1' } })).status !== 200, 'durdurulan üye giremez');
+  await api(`/api/admin/users/${u.id}`, { token: admin, method: 'PATCH', body: { is_active: true } });
+
+  const inc = await api('/api/admin/finance', { token: admin, method: 'POST', body: { kind: 'income', amount: 1990, entry_date: '2026-12-02', category: 'Paket ödemesi', company_id: regCo.id } });
+  const exp = await api('/api/admin/finance', { token: admin, method: 'POST', body: { kind: 'expense', amount: 250.5, entry_date: '2026-12-03', category: 'Alan adı' } });
+  ok(inc.status === 201 && exp.status === 201, 'gelir ve gider kaydedildi');
+  ok((await api('/api/admin/finance', { token: admin, method: 'POST', body: { kind: 'income', amount: -5 } })).status === 400, 'negatif tutar reddedilir');
+  const fin = await api('/api/admin/finance?year=2026', { token: admin });
+  ok(fin.data.monthly[11].income >= 1990 && fin.data.monthly[11].expense >= 250.5, 'aylık özet doğru');
+  ok(fin.data.mrr >= 1990 + 499, `MRR: ${fin.data.mrr}`);
+  ok((await api(`/api/admin/finance/${exp.data.id}`, { token: admin, method: 'DELETE' })).status === 200, 'gider silindi');
+} else {
+  console.log('(süper admin testleri atlandı: ADMIN süper yönetici değil)');
+}
+
 console.log(`\nTüm testler geçti (${passed}).`);

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>SCE FİŞ Kullanım Kılavuzu</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Inter", Arial, sans-serif; color: #1f2a3d; font-size: 10.3pt; line-height: 1.5; margin: 0; }
+  h1, h2, h3 { color: #0b1f3a; line-height: 1.25; }
+  h2 { font-size: 17pt; margin: 0 0 4mm; padding-bottom: 2.5mm; border-bottom: 2px solid #14b8c4; break-after: avoid; }
+  h3 { font-size: 12pt; margin: 6mm 0 2mm; break-after: avoid; }
+  p { margin: 0 0 2.6mm; }
+  .page { break-before: page; }
+  .flow-sec { margin-top: 6mm; }
+  .flow-sec > h2:first-child { break-before: auto; }
+  .muted { color: #5b6b82; }
+  b { color: #0b1f3a; }
+
+  /* Kapak */
+  .cover { height: 263mm; display: flex; flex-direction: column; justify-content: space-between;
+           background: linear-gradient(150deg, #0b1f3a 0%, #12325c 60%, #0e8f99 140%); color: #fff;
+           border-radius: 6mm; padding: 20mm 18mm; }
+  .logo { display: flex; align-items: center; gap: 4mm; font-size: 20pt; font-weight: 800; letter-spacing: .5px; }
+  .logo i { display: inline-grid; place-items: center; width: 13mm; height: 13mm; border-radius: 3.5mm; background: #fff1; border: 1px solid #ffffff33; font-style: normal; color: #14b8c4; font-size: 15pt; }
+  .logo span { color: #14b8c4; }
+  .cover h1 { color: #fff; font-size: 34pt; margin: 0 0 4mm; letter-spacing: -.5px; }
+  .cover .tag { font-size: 15pt; color: #9fe6ec; font-weight: 600; margin-bottom: 8mm; }
+  .cover .lead { font-size: 12pt; color: #d6e2f0; max-width: 140mm; }
+  .cover-list { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 8mm; margin-top: 10mm; font-size: 11pt; color: #e8f1fb; }
+  .cover-list div::before { content: "✓"; color: #14b8c4; font-weight: 800; margin-right: 2.5mm; }
+  .cover-foot { display: flex; justify-content: space-between; font-size: 9.5pt; color: #b7c6da; }
+
+  /* Bileşenler */
+  .toc { columns: 2; column-gap: 10mm; padding: 0; list-style: none; margin: 0; }
+  .toc li { padding: 2mm 0; border-bottom: 1px dashed #d5deea; break-inside: avoid; display: flex; gap: 3mm; }
+  .toc li b { color: #0e8f99; min-width: 7mm; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 2mm 0 3mm; }
+  .steps > li { counter-increment: s; position: relative; padding: 0 0 3mm 11mm; break-inside: avoid; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: -.3mm; width: 7mm; height: 7mm; border-radius: 50%;
+                        background: #0b1f3a; color: #fff; font-weight: 700; font-size: 9.5pt; display: grid; place-items: center; }
+  .box { border-radius: 3mm; padding: 3.5mm 4.5mm; margin: 3mm 0 4mm; break-inside: avoid; }
+  .tip { background: #eefafb; border: 1px solid #c3eef1; }
+  .warn { background: #fff4e5; border: 1px solid #f6dcb4; }
+  .ok { background: #e8f7ef; border: 1px solid #bfe7cf; }
+  .box b:first-child { display: block; margin-bottom: 1mm; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.8pt; break-inside: avoid; }
+  th { background: #f1f5fa; color: #0b1f3a; text-align: left; font-weight: 700; padding: 2.2mm 3mm; border-bottom: 1px solid #dbe3ee; }
+  td { padding: 2.2mm 3mm; border-bottom: 1px solid #e8edf4; vertical-align: top; }
+  .kbd { display: inline-block; background: #0b1f3a; color: #fff; border-radius: 1.6mm; padding: 0 2mm; font-size: 9pt; font-weight: 600; white-space: nowrap; }
+  .kbd.light { background: #e8eef7; color: #0b1f3a; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+  .card { border: 1px solid #e3e9f2; border-radius: 3mm; padding: 4mm; break-inside: avoid; }
+  .card h3 { margin-top: 0; }
+  .chip { display: inline-block; padding: .3mm 2.4mm; border-radius: 10mm; font-size: 8.8pt; font-weight: 700; }
+  .c-sub { background: #eefafb; color: #0e8f99; } .c-pen { background: #fff4e5; color: #b8650a; }
+  .c-app { background: #e8f7ef; color: #17733f; } .c-rej { background: #fdecec; color: #a0261d; }
+  .flow { display: flex; align-items: center; gap: 2mm; margin: 3mm 0 5mm; flex-wrap: wrap; }
+  .flow div { background: #f1f5fa; border: 1px solid #dbe3ee; border-radius: 2.5mm; padding: 2mm 3.5mm; font-weight: 600; color: #0b1f3a; font-size: 9.8pt; }
+  .flow span { color: #14b8c4; font-weight: 800; }
+  .faq dt { font-weight: 700; color: #0b1f3a; margin-top: 2.6mm; break-after: avoid; }
+  .faq dd { margin: 1mm 0 0; }
+  .foot-note { font-size: 8.8pt; color: #8b98ab; margin-top: 3mm; border-top: 1px solid #e3e9f2; padding-top: 2mm; }
+</style>
+</head>
+<body>
+
+<!-- KAPAK -->
+<section class="cover">
+  <div class="logo"><i>⌗</i>SCE&nbsp;<span>FİŞ</span></div>
+  <div>
+    <h1>Kullanım Kılavuzu</h1>
+    <div class="tag">Tara. Topla. Raporla.</div>
+    <p class="lead">Tüm şubelerinizin fişlerini telefonla tarayın, tek merkezden onaylayın ve muhasebeye hazır Excel raporunu tek tıkla alın. Bu kılavuz işletme yöneticileri, müdürler ve saha personeli içindir.</p>
+    <div class="cover-list">
+      <div>Hesap açma ve ilk kurulum</div>
+      <div>Android uygulamasını kurma</div>
+      <div>Fiş tarama (OCR + QR)</div>
+      <div>Onay, ret ve düzeltme</div>
+      <div>Excel raporları</div>
+      <div>İstasyon ve kullanıcı yönetimi</div>
+    </div>
+  </div>
+  <div class="cover-foot"><span>SCE INNOVATION</span><span>Sürüm 1.1 · Aralık 2026</span></div>
+</section>
+
+<!-- İÇİNDEKİLER + GENEL BAKIŞ -->
+<section class="page">
+  <h2>İçindekiler</h2>
+  <ul class="toc">
+    <li><b>1</b> SCE FİŞ nedir?</li>
+    <li><b>2</b> Hesap açma</li>
+    <li><b>3</b> İlk kurulum (yönetici)</li>
+    <li><b>4</b> Android uygulamasını kurma</li>
+    <li><b>5</b> Uygulamaya giriş</li>
+    <li><b>6</b> Fiş tarama</li>
+    <li><b>7</b> Fiş durumları ve onay</li>
+    <li><b>8</b> Web paneli</li>
+    <li><b>9</b> Excel raporları</li>
+    <li><b>10</b> Kullanıcılar ve şifreler</li>
+    <li><b>11</b> Üyelik paketleri</li>
+    <li><b>12</b> Sık sorulan sorular</li>
+  </ul>
+
+  <h2 style="margin-top:9mm">1. SCE FİŞ nedir?</h2>
+  <p>SCE FİŞ, akaryakıt ve gider fişlerinin kâğıtta kaybolmasını önleyen bir fiş toplama sistemidir. Personel fişi telefonuyla tarar; uygulama tarih, tutar, KDV, plaka, litre gibi bilgileri fişten <b>otomatik okur</b>. Fiş aynı anda yöneticinin ekranına düşer.</p>
+  <div class="flow">
+    <div>Personel fişi tarar</div><span>→</span>
+    <div>Bilgiler otomatik dolar</div><span>→</span>
+    <div>Merkeze gönderilir</div><span>→</span>
+    <div>Müdür onaylar</div><span>→</span>
+    <div>Excel raporu</div>
+  </div>
+  <h3>İki parçadan oluşur</h3>
+  <div class="grid2">
+    <div class="card">
+      <h3>📱 Android uygulaması</h3>
+      <p>Sahada fiş taramak içindir. İnternet olmasa da çalışır; fişler bağlantı gelince kendiliğinden gönderilir.</p>
+    </div>
+    <div class="card">
+      <h3>💻 Web paneli</h3>
+      <p>Yönetim içindir: fişleri inceleme, onay, Excel raporları, istasyon ve kullanıcı yönetimi. Bilgisayar ya da telefon tarayıcısından açılır.</p>
+    </div>
+  </div>
+  <h3>Roller</h3>
+  <table>
+    <tr><th style="width:28%">Rol</th><th style="width:30%">Ne görür?</th><th>Ne yapar?</th></tr>
+    <tr><td><b>Şirket yöneticisi</b></td><td>Şirketin tüm istasyonları</td><td>İstasyon ve kullanıcı ekler, fiş onaylar, rapor alır, paket bilgisini görür</td></tr>
+    <tr><td><b>Bölge yöneticisi</b></td><td>Atandığı istasyonlar</td><td>Onaylar, düzeltir, rapor alır</td></tr>
+    <tr><td><b>İstasyon müdürü</b></td><td>Atandığı istasyon(lar)</td><td>Onaylar, düzeltir, rapor alır</td></tr>
+    <tr><td><b>Personel</b></td><td>Yalnızca kendi fişleri</td><td>Fiş tarar; onaylanmadan önce kendi fişini düzeltebilir</td></tr>
+  </table>
+  <div class="box tip"><b>Veri güvenliği</b>Her şirketin verisi ayrıdır. Bir şirket başka bir şirketin fişlerini, kullanıcılarını ya da raporlarını hiçbir şekilde göremez.</div>
+</section>
+
+<!-- HESAP AÇMA + KURULUM -->
+<section class="flow-sec">
+  <h2>2. Hesap açma</h2>
+  <p>İşletmenizi iki yoldan sisteme ekleyebilirsiniz:</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>A) Kendiniz kaydolun</h3>
+      <ol class="steps">
+        <li>Web sitesinde <span class="kbd">Ücretsiz başla</span> butonuna tıklayın.</li>
+        <li>İşletme adı, ad soyad, e-posta, telefon, şehir, sektör ve ilk istasyon/şube adını yazın.</li>
+        <li>En az 8 karakterli bir şifre belirleyin ve <span class="kbd">Hesabı oluştur</span> deyin.</li>
+      </ol>
+      <p class="muted">Hesabınız hemen açılır ve doğrudan panele girersiniz.</p>
+    </div>
+    <div class="card">
+      <h3>B) SCE sizin için açsın</h3>
+      <p>SCE INNOVATION ekibi şirketinizi, yönetici hesabınızı ve ilk istasyonunuzu oluşturur. Giriş bilgileriniz size WhatsApp veya e-posta ile iletilir.</p>
+      <p class="muted">İlk girişten sonra şifrenizi <b>Profil ve şifre</b> bölümünden değiştirmeniz önerilir.</p>
+    </div>
+  </div>
+
+  <h2 style="margin-top:8mm">3. İlk kurulum (şirket yöneticisi)</h2>
+  <p>Hesap açıldıktan sonra personelin fiş taramaya başlaması için şu üç adım yeterlidir:</p>
+  <ol class="steps">
+    <li><b>İstasyonları ekleyin.</b> Panel → <span class="kbd light">İstasyonlar</span> → <span class="kbd">Yeni istasyon</span>. Ad ve kısa kod girin (ör. <i>Ankara Merkez · ANK01</i>). İlk istasyonunuz kayıtta otomatik açılmıştır.</li>
+    <li><b>Kullanıcıları ekleyin.</b> Panel → <span class="kbd light">Kullanıcılar</span> → <span class="kbd">Yeni kullanıcı</span>. Ad soyad, e-posta ve rol seçin, çalışacağı istasyon(lar)ı işaretleyin. <span class="kbd light">Üret</span> butonu güçlü bir geçici şifre oluşturur.</li>
+    <li><b>Giriş bilgilerini iletin.</b> Kullanıcı formundaki <span class="kbd light">Bilgileri kopyala</span> ile e-posta, şifre ve uygulama indirme adresini tek mesajda kopyalayıp personele WhatsApp ile gönderin.</li>
+  </ol>
+  <div class="box ok"><b>Hepsi bu kadar</b>Personel uygulamayı kurup giriş yaptığı anda fiş taramaya başlayabilir. Taranan fişler panelinize anında düşer.</div>
+  <div class="box warn"><b>Personel ayrılırsa</b>Kullanıcıyı silmeyin; <b>Kullanıcılar</b> ekranında <b>Pasif</b> yapın. Geçmiş fişleri raporlarda kalır ama kişi artık giriş yapamaz.</div>
+</section>
+
+<!-- APK + GİRİŞ -->
+<section class="flow-sec">
+  <h2>4. Android uygulamasını kurma</h2>
+  <p>SCE FİŞ uygulaması Play Store yerine doğrudan web sitemizden indirilir (APK dosyası).</p>
+  <ol class="steps">
+    <li>Telefonun tarayıcısından web sitesini açın ve <span class="kbd">Uygulamayı indir</span> bölümüne gelin (ya da yöneticinizin gönderdiği bağlantıya dokunun).</li>
+    <li><span class="kbd">Android uygulamasını indir</span> butonuna basın. <i>sce-fis.apk</i> dosyası iner (~38 MB).</li>
+    <li>İndirme bitince dosyayı açın. Telefon <i>"Bilinmeyen kaynaklardan yüklemeye izin ver"</i> derse <b>Ayarlar</b>'a girip tarayıcınız için izni açın, geri dönün.</li>
+    <li><span class="kbd">Yükle</span> deyin. Kurulum bitince <b>SCE Fiş</b> simgesi ana ekranda görünür.</li>
+  </ol>
+  <table>
+    <tr><th style="width:35%">Gereksinim</th><th>Açıklama</th></tr>
+    <tr><td>Android sürümü</td><td>Android 7.0 ve üzeri (64-bit telefonlar; son 6-7 yılın neredeyse tüm modelleri)</td></tr>
+    <tr><td>İzinler</td><td>Kamera (fiş ve QR okuma), İnternet</td></tr>
+    <tr><td>iPhone</td><td>iOS sürümü hazırlanıyor. iPhone kullanıcıları şimdilik web panelini kullanabilir.</td></tr>
+  </table>
+  <div class="box tip"><b>Güncelleme</b>Yeni sürüm çıktığında aynı adımlarla yeniden indirip kurun. Eski sürümün üzerine kurulur; verileriniz ve oturumunuz korunur.</div>
+
+  <h2 style="margin-top:8mm">5. Uygulamaya giriş</h2>
+  <ol class="steps">
+    <li>Uygulamayı açın, size verilen <b>e-posta</b> ve <b>şifre</b> ile giriş yapın.</li>
+    <li><b>Beni hatırla</b> işaretliyse (varsayılan) bilgileriniz telefonda şifreli saklanır. Uygulama bir daha şifre sormaz; oturum süresi dolsa bile arka planda kendiliğinden yeniden girer.</li>
+    <li>Birden fazla istasyonda çalışıyorsanız ana ekranın üstünden o anki istasyonu seçin. Fişler seçili istasyona kaydedilir.</li>
+  </ol>
+  <div class="box warn"><b>Şifremi unuttum</b>Giriş ekranındaki <b>Şifremi unuttum</b> bağlantısına dokunun ve e-postanızı yazın. Talebiniz iletilir; yöneticiniz ya da SCE destek ekibi size yeni şifre verir. Personelin şifresini şirket yöneticisi panelden de hemen değiştirebilir.</div>
+  <div class="box tip"><b>Ortak telefon kullanılıyorsa</b>Vardiya değişiminde <b>Profil → Çıkış yap</b> ile çıkın ve "Beni hatırla" işaretini kaldırarak giriş yapın.</div>
+</section>
+
+<!-- FİŞ TARAMA -->
+<section class="flow-sec">
+  <h2>6. Fiş tarama</h2>
+  <ol class="steps">
+    <li>Ana ekrandaki büyük <span class="kbd">FİŞ TARA</span> butonuna basın.</li>
+    <li>Fişi düz bir zemine koyun, tamamı kadrajda olacak şekilde fotoğrafını çekin.</li>
+    <li>Uygulama fişi okur ve alanları doldurur: <b>fiş tipi</b> (akaryakıt / gider), tarih-saat, işletme, fiş no, toplam tutar, KDV, ödeme şekli; akaryakıtta ayrıca <b>yakıt türü, litre, birim fiyat, plaka</b>.</li>
+    <li>Alanları kontrol edin, gerekirse düzeltin.</li>
+    <li><span class="kbd">Kaydı tamamla</span> ile bitirin ya da <span class="kbd">Kaydet ve sıradaki fişi tara</span> ile kamerayı hemen yeniden açıp art arda fiş tarayın.</li>
+  </ol>
+  <h3>e-Arşiv QR kodu</h3>
+  <p>Fişte veya faturada karekod varsa ekranın sağ üstündeki <b>QR</b> simgesine dokunup okutun. Bilgiler QR'dan doğrudan, hatasız gelir.</p>
+  <h3>İyi bir fotoğraf için</h3>
+  <table>
+    <tr><th style="width:50%">Yapın ✓</th><th>Kaçının ✗</th></tr>
+    <tr><td>Aydınlık ortam, fişin tamamı kadrajda</td><td>Flaş parlaması, gölge, bulanık çekim</td></tr>
+    <tr><td>Fişi düzleştirin, telefonu fişe paralel tutun</td><td>Buruşuk, katlanmış ya da eğik çekim</td></tr>
+    <tr><td>Uzun fişlerde tutar ve tarih bölümü net görünsün</td><td>Fişi parmakla kapatmak</td></tr>
+  </table>
+  <div class="box ok"><b>İnternet yokken</b>Fişi yine tarayıp kaydedin. Fiş telefonda <b>gönderilmeyi bekleyen</b> olarak tutulur ve bağlantı gelince otomatik gönderilir. Bekleyen sayısını <b>Profil</b> ekranında görebilir, <b>Şimdi gönder</b> diyebilirsiniz.</div>
+  <div class="box warn"><b>Mükerrer fiş koruması</b>Aynı fotoğraf ikinci kez yüklenemez. Aynı fiş numarası ve tutar başka bir fotoğrafla gelirse fiş <b>Kontrol bekliyor</b> durumuna düşer ve müdür inceler.</div>
+  <h3>Arşiv</h3>
+  <p><b>Arşiv</b> sekmesinde gönderdiğiniz fişleri durumlarıyla birlikte görürsünüz. Fişe dokunup fotoğrafını ve detayını açabilirsiniz. Personel, fişi <b>onaylanmadan önce</b> düzeltebilir.</p>
+</section>
+
+<!-- DURUMLAR + PANEL -->
+<section class="flow-sec">
+  <h2>7. Fiş durumları ve onay</h2>
+  <table>
+    <tr><th style="width:30%">Durum</th><th>Anlamı</th></tr>
+    <tr><td><span class="chip c-sub">Kaydedildi</span></td><td>Fiş merkeze ulaştı, incelenmeyi bekliyor.</td></tr>
+    <tr><td><span class="chip c-pen">Kontrol bekliyor</span></td><td>Sistem olası bir mükerrerlik buldu. Müdürün bakması gerekir.</td></tr>
+    <tr><td><span class="chip c-app">Onaylandı</span></td><td>Fiş kesinleşti. Değiştirmek için önce onayın geri alınması gerekir.</td></tr>
+    <tr><td><span class="chip c-rej">Reddedildi</span></td><td>Fiş geçersiz sayıldı (ret nedeni yazılır). Raporlarda ayrıca görünür.</td></tr>
+  </table>
+  <h3>Onay nasıl verilir? (müdür / yönetici)</h3>
+  <ol class="steps">
+    <li>Panel → <span class="kbd light">Fişler</span>. Menüdeki turuncu sayı kontrol bekleyen fiş sayısıdır.</li>
+    <li>Fişe tıklayın; sağda fotoğraf ve bilgiler açılır. Fotoğrafa tıklayarak büyütebilirsiniz.</li>
+    <li>Bilgiler doğruysa <span class="kbd">Onayla</span>, yanlışsa <span class="kbd light">Düzenle</span> ile düzeltin, geçersizse <span class="kbd light">Reddet</span> deyip nedenini yazın.</li>
+  </ol>
+  <p class="muted">Tüm onay, ret ve düzeltmeler kimin, ne zaman yaptığıyla birlikte kayıt altına alınır.</p>
+
+  <h2 style="margin-top:8mm">8. Web paneli</h2>
+  <p>Bilgisayarınızdan web sitesine girip <span class="kbd">Giriş yap</span> deyin. <b>Beni hatırla</b> işaretliyse tarayıcı sizi 30 gün boyunca hatırlar.</p>
+  <table>
+    <tr><th style="width:28%">Menü</th><th>İçerik</th></tr>
+    <tr><td><b>Genel bakış</b></td><td>Bugünkü ve aylık toplamlar, son 14 günün grafiği, istasyon dağılımı, son fişler</td></tr>
+    <tr><td><b>Fişler</b></td><td>Tüm fişler; tarih, istasyon, tür, durum filtresi ve arama (plaka, fiş no, işletme)</td></tr>
+    <tr><td><b>Excel raporları</b></td><td>Muhasebeye hazır Excel dosyası (bkz. bölüm 9)</td></tr>
+    <tr><td><b>İstasyonlar</b></td><td>İstasyon ekleme, düzenleme, pasifleştirme (yönetici)</td></tr>
+    <tr><td><b>Kullanıcılar</b></td><td>Kullanıcı ekleme, rol/istasyon atama, şifre değiştirme, pasifleştirme (yönetici)</td></tr>
+    <tr><td><b>Üyelik paketi</b></td><td>Mevcut paketiniz ve paket seçenekleri (yönetici)</td></tr>
+    <tr><td><b>Profil ve şifre</b></td><td>Hesap bilgileriniz ve şifre değiştirme (herkes)</td></tr>
+  </table>
+  <div class="box tip"><b>Telefondan da olur</b>Panel telefon tarayıcısında da çalışır. Uygulamada <b>Profil → Web yönetim paneli</b> bağlantısı müdür ve yöneticileri doğrudan panele götürür.</div>
+</section>
+
+<!-- RAPOR + KULLANICI + PAKET -->
+<section class="flow-sec">
+  <h2>9. Excel raporları</h2>
+  <ol class="steps">
+    <li>Panel → <span class="kbd light">Excel raporları</span> (ya da uygulamada <b>Raporlar</b> sekmesi).</li>
+    <li>Tarih aralığını seçin. Hazır kısayollar: Bugün, Son 7 gün, Son 30 gün, Geçen ay.</li>
+    <li>İsterseniz istasyon, fiş tipi ve durum filtresi ekleyin.</li>
+    <li><span class="kbd">Excel oluştur</span> deyin; dosya iner.</li>
+  </ol>
+  <table>
+    <tr><th style="width:32%">Excel sayfası</th><th>İçerik</th></tr>
+    <tr><td>Tüm Fişler</td><td>Her fiş bir satır: tarih, istasyon, personel, işletme, tutar, KDV, durum…</td></tr>
+    <tr><td>Akaryakıt</td><td>Yakıt türü, litre, birim fiyat, plaka</td></tr>
+    <tr><td>Giderler</td><td>Gider fişleri ve kategorileri</td></tr>
+    <tr><td>İstasyon Özeti</td><td>İstasyon bazında adet ve toplam tutar</td></tr>
+    <tr><td>Personel Özeti</td><td>Personel bazında tarama sayısı ve tutar</td></tr>
+    <tr><td>Günlük Özet</td><td>Gün gün toplamlar</td></tr>
+    <tr><td>Rapor Bilgisi</td><td>Raporu kimin, ne zaman, hangi filtrelerle aldığı</td></tr>
+  </table>
+  <p class="muted">Personel rapor alırsa yalnızca kendi fişlerini görür; müdür kendi istasyonlarını, şirket yöneticisi tüm şirketi görür.</p>
+
+  <h2 style="margin-top:7mm">10. Kullanıcılar ve şifreler</h2>
+  <ul>
+    <li><b>Şifre değiştirme (herkes):</b> Panel → Profil ve şifre, ya da uygulamada Profil → Şifre değiştir.</li>
+    <li><b>Personelin şifresini sıfırlama (yönetici):</b> Kullanıcılar → kişiyi düzenle → yeni şifre → <i>Bilgileri kopyala</i> ile iletin.</li>
+    <li><b>Rol ya da istasyon değişikliği:</b> Kullanıcılar → düzenle. Değişiklik bir sonraki açılışta uygulamaya yansır.</li>
+    <li><b>Ayrılan personel:</b> Pasif yapın. Geçmiş fişleri korunur.</li>
+  </ul>
+
+  <div style="break-inside: avoid">
+  <h2 style="margin-top:7mm">11. Üyelik paketleri</h2>
+  <p>Lansman döneminde <b>tüm özellikler ücretsizdir</b>. Paketler istasyon sayısı ve destek düzeyine göre ayrılır:</p>
+  <table>
+    <tr><th>Paket</th><th>Kimin için</th><th style="text-align:right">Aylık (KDV hariç)</th></tr>
+    <tr><td><b>Ücretsiz</b></td><td>Deneme ve tek şube</td><td style="text-align:right">0 ₺</td></tr>
+    <tr><td><b>Başlangıç</b></td><td>Tek istasyon</td><td style="text-align:right">499 ₺</td></tr>
+    <tr><td><b>Zincir</b></td><td>5 istasyona kadar</td><td style="text-align:right">1.990 ₺</td></tr>
+    <tr><td><b>Kurumsal</b></td><td>20 istasyona kadar</td><td style="text-align:right">5.990 ₺</td></tr>
+    <tr><td><b>Özel</b></td><td>Büyük zincirler, entegrasyon</td><td style="text-align:right">Teklif</td></tr>
+  </table>
+  <p class="muted">Paketler SCE INNOVATION tarafından aktif edilir. Geçmek istediğiniz paket için bizimle iletişime geçin. Güncel fiyatlar web sitesindedir.</p>
+  </div>
+</section>
+
+<!-- SSS -->
+<section class="flow-sec">
+  <h2>12. Sık sorulan sorular</h2>
+  <dl class="faq">
+    <dt>Uygulama fişi yanlış okudu, ne yapmalıyım?</dt>
+    <dd>Kaydetmeden önce alanı elle düzeltin. Kaydettiyseniz fiş onaylanana kadar Arşiv'den düzeltebilirsiniz; onaylandıysa müdürünüzden düzeltmesini isteyin.</dd>
+    <dt>Fiş gönderilmedi, kaybolur mu?</dt>
+    <dd>Hayır. İnternet yoksa fiş telefonda bekler ve bağlantı gelince gönderilir. Profil ekranında bekleyen fişleri görebilirsiniz. Uygulamayı silmeden önce bekleyen fiş kalmadığından emin olun.</dd>
+    <dt>"Bu fotoğraf daha önce yüklenmiş" uyarısı alıyorum.</dt>
+    <dd>Aynı fiş zaten sistemde demektir. Mükerrer kayıt oluşmaz, ayrıca bir şey yapmanıza gerek yok.</dd>
+    <dt>Telefonumu değiştirdim.</dt>
+    <dd>Uygulamayı yeni telefona kurup aynı e-posta ve şifreyle girin. Tüm fişleriniz merkezde durduğu için kaybolmaz.</dd>
+    <dt>"Bilinmeyen kaynak" uyarısı güvenli mi?</dt>
+    <dd>Uygulama Play Store dışından, doğrudan SCE INNOVATION sitesinden dağıtıldığı için bu uyarı çıkar. Yalnızca resmi sitemizden veya yöneticinizin gönderdiği bağlantıdan indirin.</dd>
+    <dt>Fiş fotoğrafları ne kadar saklanır?</dt>
+    <dd>Fişler ve fotoğrafları hesabınız açık olduğu sürece saklanır ve panelden her an görüntülenebilir.</dd>
+    <dt>SCE FİŞ resmi belge yerine geçer mi?</dt>
+    <dd>Hayır. SCE FİŞ fişlerinizin dijital arşivi ve raporudur. Yasal saklama yükümlülükleri için asıl belgeleri muhasebe mevzuatına uygun şekilde saklamaya devam edin.</dd>
+    <dt>Destek için kime ulaşırım?</dt>
+    <dd>Önce şirket yöneticinize, ardından SCE INNOVATION destek ekibine ulaşabilirsiniz. Web sitesindeki iletişim bilgilerini kullanın.</dd>
+  </dl>
+</section>
+
+</body>
+</html>

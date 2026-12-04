@@ -7,13 +7,15 @@ export const runtime = 'nodejs';
 /** Kullanıcının erişebildiği istasyonlar */
 export const GET = handle(async (req: Request) => {
   const ctx = await requireAuth(req);
+  const admin = ctx.role === 'company_admin';
   const rows = await query(
     `select s.id, s.name, s.code, s.address, s.is_active,
-            (select count(*)::int from station_members sm where sm.station_id = s.id) as member_count
+            (select count(*)::int from station_members sm where sm.station_id = s.id) as member_count,
+            (select count(*)::int from receipts r where r.station_id = s.id) as receipt_count
        from stations s
-      where s.company_id = $1 and s.id = any($2::uuid[])
-      order by s.name`,
-    [ctx.companyId, ctx.stationIds],
+      where s.company_id = $1 and ($3 or s.id = any($2::uuid[]))
+      order by s.is_active desc, s.name`,
+    [ctx.companyId, ctx.stationIds, admin],
   );
   return Response.json({ stations: rows });
 });

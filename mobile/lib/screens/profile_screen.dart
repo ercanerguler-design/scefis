@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_state.dart';
 import '../core/theme.dart';
@@ -23,6 +24,59 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
     if (ok == true) await app.logout();
+  }
+
+  Future<void> _changePassword(BuildContext context) async {
+    final cur = TextEditingController();
+    final next = TextEditingController();
+    final again = TextEditingController();
+    String? err;
+    bool busy = false;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          title: const Text('Şifre değiştir'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: cur, obscureText: true, decoration: fieldDecoration.copyWith(labelText: 'Mevcut şifre')),
+            const SizedBox(height: 10),
+            TextField(controller: next, obscureText: true, decoration: fieldDecoration.copyWith(labelText: 'Yeni şifre (en az 8)')),
+            const SizedBox(height: 10),
+            TextField(controller: again, obscureText: true, decoration: fieldDecoration.copyWith(labelText: 'Yeni şifre (tekrar)')),
+            if (err != null) ...[
+              const SizedBox(height: 10),
+              Text(err!, style: const TextStyle(color: Brand.red)),
+            ],
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      if (next.text.length < 8) return setState(() => err = 'Yeni şifre en az 8 karakter olmalı.');
+                      if (next.text != again.text) return setState(() => err = 'Yeni şifreler eşleşmiyor.');
+                      setState(() {
+                        busy = true;
+                        err = null;
+                      });
+                      try {
+                        await app.changePassword(cur.text, next.text);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) showSnack(context, 'Şifreniz değiştirildi.');
+                      } catch (e) {
+                        setState(() {
+                          busy = false;
+                          err = app.errorText(e);
+                        });
+                      }
+                    },
+              child: const Text('Kaydet'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -75,6 +129,25 @@ class ProfileScreen extends StatelessWidget {
                                 child: const Text('Şimdi gönder'),
                               ),
                   ),
+                  ListTile(
+                    leading: const Icon(Icons.workspace_premium_outlined),
+                    title: const Text('Üyelik paketi'),
+                    subtitle: Text(me.planName),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.lock_reset_outlined),
+                    title: const Text('Şifre değiştir'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _changePassword(context),
+                  ),
+                  if (me.isManager)
+                    ListTile(
+                      leading: const Icon(Icons.dashboard_outlined),
+                      title: const Text('Web yönetim paneli'),
+                      subtitle: const Text('Onaylar, raporlar, kullanıcılar'),
+                      trailing: const Icon(Icons.open_in_new, size: 18),
+                      onTap: () => launchUrl(Uri.parse('${app.apiUrl}/panel'), mode: LaunchMode.externalApplication),
+                    ),
                   ListTile(
                     leading: const Icon(Icons.dns_outlined),
                     title: const Text('Sunucu'),

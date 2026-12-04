@@ -16,6 +16,7 @@ const { values: a } = parseArgs({
     password: { type: 'string' },
     station: { type: 'string' },
     code: { type: 'string' },
+    super: { type: 'boolean' }, // SCE süper yöneticisi (tüm şirketleri görür)
   },
 });
 
@@ -35,10 +36,11 @@ try {
   const result = await db.tx(async (q) => {
     const c = (await q.query(`insert into companies (name, tax_number) values ($1, $2) returning id`, [a.company, a['tax-number'] ?? null])).rows[0];
     const u = (
-      await q.query(`insert into users (email, password_hash, full_name) values ($1, $2, $3) returning id`, [
+      await q.query(`insert into users (email, password_hash, full_name, is_super_admin) values ($1, $2, $3, $4) returning id`, [
         a.email.toLowerCase(),
         await bcrypt.hash(a.password, 10),
         a.name,
+        Boolean(a.super),
       ])
     ).rows[0];
     await q.query(`insert into memberships (company_id, user_id, role) values ($1, $2, 'company_admin')`, [c.id, u.id]);

@@ -1,138 +1,150 @@
 # SCE FİŞ — Tara. Topla. Raporla.
 
-**SCE INNOVATION** dijital fiş toplama platformu. Personel fişi telefonla tarar, sistem fişi cihazda okur (OCR + QR), doğru istasyona kaydeder; yönetici tüm şubelerin fişlerini tek Excel dosyasında indirir.
+**SCE INNOVATION** dijital fiş toplama platformu. Personel fişi telefonla tarar; uygulama fişi cihazda okur (OCR + e-Arşiv QR) ve doğru istasyona kaydeder. Yönetici tüm şubelerin fişlerini web panelinden onaylar ve tek Excel dosyasında indirir.
+
+📘 **Kullanım kılavuzu (PDF):** [docs/SCE-FIS-Kullanim-Kilavuzu.pdf](docs/SCE-FIS-Kullanim-Kilavuzu.pdf)
 
 ```
-┌──────────────────────┐   HTTPS/JSON   ┌───────────────────────┐   SQL   ┌──────────────┐
-│ Android uygulaması   │ ─────────────▶ │ Next.js API (Vercel)  │ ──────▶ │ Neon Postgres│
-│ Flutter · APK        │                │ server/               │         │ fişler+foto  │
-│ ML Kit OCR (cihazda) │ ◀── Excel ──── │ Excel (exceljs)       │         └──────────────┘
-│ QR · çevrimdışı kuyruk│               └───────────────────────┘
-└──────────────────────┘
-        ▲ APK: GitHub Actions derler → GitHub Releases'tan indirilir
+┌───────────────────────┐  HTTPS/JSON  ┌──────────────────────────────┐  SQL  ┌───────────────┐
+│ Android uygulaması    │ ───────────▶ │ Next.js (Vercel)             │ ────▶ │ Neon Postgres │
+│ Flutter · APK         │              │ • Tanıtım sitesi + APK indir │       │ fişler + foto │
+│ ML Kit OCR (cihazda)  │ ◀── Excel ── │ • Web yönetim paneli         │       └───────────────┘
+│ QR · çevrimdışı kuyruk│              │ • API                        │
+└───────────────────────┘              └──────────────────────────────┘
 ```
 
 | Klasör | İçerik |
 |---|---|
-| `server/` | API + APK indirme sayfası (Vercel'e deploy edilir) |
-| `server/db/schema.sql` | Veritabanı şeması (Neon) |
-| `mobile/` | Flutter uygulaması (sadece `lib/`, `test/`, `pubspec.yaml`; Android dosyaları CI'da üretilir) |
-| `.github/workflows/android-apk.yml` | Her push'ta APK derler ve yayınlar |
+| `server/` | Web sitesi, yönetim paneli ve API (Vercel'e deploy edilir) |
+| `server/public/sce-fis.apk` | Sitedeki "Uygulamayı indir" butonunun verdiği APK |
+| `server/db/schema.sql` | Veritabanı şeması (tekrar çalıştırılabilir) |
+| `mobile/` | Flutter uygulaması (`lib/`, `test/`, `pubspec.yaml`; Android dosyaları derlemede üretilir) |
+| `docs/` | Kullanım kılavuzu (PDF + kaynak HTML) |
 | `ci/` | Android ayar yaması, R8 kuralları |
-| `keys/` | **Gizli.** APK imza anahtarı — git'e girmez, yedekleyin |
+| `keys/` | **Gizli.** APK imza anahtarı. Git'e girmez, mutlaka yedekleyin |
 
 ---
 
-## Kurulum (bir kerelik, ~20 dk)
+## Web adresleri
 
-### 1) GitHub
-1. GitHub'da **özel (private)** bir depo açın, örn. `sce-fis`.
-2. Bu klasörü yükleyin:
-   ```bash
-   git init && git add . && git commit -m "SCE Fiş MVP"
-   git branch -M main
-   git remote add origin https://github.com/KULLANICI/sce-fis.git
-   git push -u origin main
-   ```
-3. Depo → **Settings → Secrets and variables → Actions**:
-   - **Secrets** → `ANDROID_KEYSTORE_BASE64` = `keys/ANDROID_KEYSTORE_BASE64.txt` dosyasının içeriği
-     (Bu olmadan her derleme farklı imzalanır ve telefonlar güncellemeyi kuramaz.)
-   - **Variables** → `API_URL` = Vercel adresiniz (3. adımdan sonra, örn. `https://sce-fis.vercel.app`)
-
-### 2) Neon (veritabanı)
-1. [neon.tech](https://neon.tech) → yeni proje (bölge: **Frankfurt / eu-central-1**).
-2. **Connection string** → "Pooled connection" seçili olarak kopyalayın.
-3. Şemayı kurun ve ilk müşteri şirketini oluşturun (bilgisayarınızda):
-   ```bash
-   cd server
-   npm install
-   # server/.env.local dosyası oluşturun (.env.example'a bakın): DATABASE_URL ve JWT_SECRET
-   npm run db:migrate
-   npm run create-company -- --company "Örnek Petrol A.Ş." --name "Ali Yılmaz" \
-     --email ali@ornekpetrol.com --password "GucluSifre123" --station "Ankara Merkez" --code ANK01
-   ```
-
-### 3) Vercel (API)
-1. [vercel.com](https://vercel.com) → **Add New → Project** → GitHub deposunu seçin.
-2. **Root Directory: `server`** (önemli).
-3. **Environment Variables**:
-   - `DATABASE_URL` → Neon bağlantı adresi
-   - `JWT_SECRET` → uzun rastgele metin: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`
-   - `APK_URL` → `https://github.com/KULLANICI/sce-fis/releases/latest/download/sce-fis.apk`
-4. Deploy. Kontrol: `https://ADRESINIZ.vercel.app/api/health` → `{"ok":true}`
-5. GitHub'da `API_URL` değişkenini bu adresle girin.
-
-> Depo **private** ise GitHub Releases bağlantısı personelin telefonunda açılmaz (giriş ister). İki seçenek: (a) depo public olur (kodda gizli bilgi yok, anahtarlar `keys/` ve Vercel'de), ya da (b) APK'yı Actions → Artifacts'tan indirip WhatsApp/Drive ile dağıtırsınız.
-
-### 4) APK
-- GitHub → **Actions → Android APK → Run workflow** (veya `mobile/` altında değişiklik push'layın).
-- ~8 dakika sonra **Releases** altında `sce-fis.apk` hazır olur.
-- Personel Vercel ana sayfasındaki **"Android uygulamasını indir"** butonundan kurar.
+| Adres | Ne var |
+|---|---|
+| `/` | Tanıtım sitesi, paketler, **Uygulamayı indir** |
+| `/kayit` | İşletme kaydı (ücretsiz) |
+| `/giris` | Panele giriş ("Beni hatırla" + "Şifremi unuttum") |
+| `/panel` | Genel bakış, Fişler, Excel raporları, İstasyonlar, Kullanıcılar, Üyelik paketi, Profil |
+| `/panel/yonetim` | **SCE Yönetim** (yalnızca süper yönetici): Şirketler ve paketler, Tüm üyeler, Gelir ve gider, Şifre talepleri |
 
 ---
 
-## Kullanım akışı
+## Yayına alma (bir kerelik)
 
-1. **Şirket yöneticisi** uygulamaya girer → **Yönetim** sekmesi → istasyonları ve personeli ekler (e-posta + geçici şifre).
-2. **Personel** giriş yapar → **FİŞ TARA** → fotoğraf → bilgiler otomatik dolar → kontrol eder → **Kaydı tamamla** ya da **Kaydet ve sıradaki fişi tara** (art arda toplu tarama).
-   - Fişte e-Arşiv QR kodu varsa sağ üstteki QR butonuyla okutulur, alanlar QR'dan doldurulur.
-   - İnternet yoksa fiş telefonda saklanır, bağlantı gelince otomatik gönderilir.
-3. Aynı fotoğraf ikinci kez yüklenemez. Aynı fiş numarası + tutar farklı fotoğrafla gelirse **"Kontrol bekliyor"** olarak yöneticiye düşer.
-4. **Müdür / yönetici** arşivden onaylar, reddeder veya düzeltir. Onaylı fiş, onay geri alınmadan değiştirilemez; tüm işlemler `audit_logs` tablosuna yazılır.
-5. **Raporlar** → tarih aralığı + istasyon + tür → **Excel Oluştur**. Dosyadaki sayfalar: Tüm Fişler, Akaryakıt, Giderler, İstasyon Özeti, Personel Özeti, Günlük Özet.
+### 1) Neon (veritabanı): hazır
+Şema kurulu, `SCE INNOVATION` şirketi ve süper yönetici hesabı açık. Şema değişirse:
+```bash
+cd server
+npm install
+npm run db:migrate          # server/.env.local içindeki DATABASE_URL'e uygular
+```
+
+### 2) Vercel (site + panel + API)
+1. [vercel.com](https://vercel.com) → **Add New → Project** → `scefis` deposunu seçin.
+2. **Project Name:** `scefis` → adres `https://scefis.vercel.app` olur (APK bu adresle derlendi).
+3. **Root Directory: `server`** (önemli).
+4. **Environment Variables:**
+   - `DATABASE_URL` → Neon bağlantı adresi (`server/.env.local` içindeki)
+   - `JWT_SECRET` → `server/.env.local` içindeki değer (değişirse herkesin oturumu düşer)
+   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.1.0`
+   - (isteğe bağlı) `CONTACT_EMAIL` → "Demo talep et" butonu
+5. **Deploy.** Kontrol: `https://scefis.vercel.app/api/health` → `{"ok":true}`
+
+Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** ile bağlayabilirsiniz. Uygulamada **Sunucu ayarı**ndan adres değiştirilebilir; kalıcı olması için APK yeni adresle yeniden derlenir.
+
+### 3) APK (doğrudan dağıtım, Play Store yok)
+- Site APK'yı kendisi sunar: `https://scefis.vercel.app/sce-fis.apk`.
+- Yeni sürüm çıkarmak için:
+  ```bash
+  cd mobile
+  flutter build apk --release --split-per-abi --target-platform android-arm64 \
+    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.1.0 \
+    --build-name 1.1.0 --build-number 2
+  ```
+  Çıkan `app-arm64-v8a-release.apk` dosyasını `server/public/sce-fis.apk` üzerine kopyalayın, commit + push. Vercel otomatik yayınlar.
+- **İmza anahtarı (`keys/sce-fis.keystore`) hep aynı olmalı.** Anahtar değişirse telefonlar güncellemeyi kuramaz.
+- GitHub Actions ile otomatik derleme için: Settings → Secrets → `ANDROID_KEYSTORE_BASE64` = `keys/ANDROID_KEYSTORE_BASE64.txt` içeriği; Variables → `API_URL`.
+
+---
+
+## Üyelik sistemi
+
+- **İşletme kendisi kaydolur** (`/kayit`): şirket, yönetici hesabı ve ilk istasyon açılır; paket **Ücretsiz** başlar.
+- **Ya da SCE ekler:** Panel → SCE Yönetim → Şirketler ve paketler → **Yeni şirket**. Giriş bilgileri tek tıkla kopyalanır.
+- **Paketler** (Ücretsiz, Başlangıç, Zincir, Kurumsal, Özel): yalnızca süper yönetici atar. Bitiş tarihi, not ve isteğe bağlı ödeme tutarı girilir; tutar gelir defterine işlenir. Lansman döneminde herkes ücretsiz kullanır, limitler henüz uygulanmaz.
+- **Şifre sıfırlama:** "Şifremi unuttum" (web ve uygulama) talebi **Şifre talepleri** ekranına düşer. Yeni şifre verilir, bilgiler kopyalanıp kullanıcıya WhatsApp/e-posta ile iletilir. Şirket yöneticisi kendi personelinin şifresini **Kullanıcılar** ekranından değiştirebilir.
+- **Gelir ve gider:** aylık grafik, net kâr, MRR (aktif ücretli paketlerin aylık toplamı).
 
 ## Roller
 
 | Rol | Görür | Yapar |
 |---|---|---|
-| Şirket yöneticisi | Tüm istasyonlar | İstasyon/kullanıcı ekler, onaylar, rapor alır |
+| SCE süper yönetici | Tüm şirketler | Paket atar, şirket açar, şifre sıfırlar, gelir-gider tutar |
+| Şirket yöneticisi | Şirketin tüm istasyonları | İstasyon ve kullanıcı yönetir, onaylar, rapor alır |
 | Bölge yöneticisi | Atandığı istasyonlar | Onay, düzeltme, rapor |
 | İstasyon müdürü | Atandığı istasyon(lar) | Onay, düzeltme, rapor |
 | Personel | Kendi fişleri | Fiş tarar, onaydan önce kendi fişini düzeltir |
 
-Yetkiler sunucuda kontrol edilir; uygulamadaki buton gizleme sadece görünüm içindir.
+Yetkiler sunucuda kontrol edilir. Bir şirket başka bir şirketin verisini hiçbir şekilde göremez.
+
+## Kullanım akışı (özet)
+
+1. Yönetici web panelinden istasyonları ve personeli ekler.
+2. Personel APK'yı kurar, giriş yapar ("Beni hatırla" ile bir daha şifre sormaz) → **FİŞ TARA** → bilgiler otomatik dolar → kontrol → kaydet. Art arda tarama, QR okuma ve çevrimdışı kuyruk desteklenir.
+3. Aynı fotoğraf ikinci kez yüklenemez; aynı fiş no + tutar farklı fotoğrafla gelirse **Kontrol bekliyor** olarak yöneticiye düşer.
+4. Müdür/yönetici onaylar, reddeder veya düzeltir; tüm işlemler kayıt altına alınır.
+5. **Excel raporları:** tarih + istasyon + tür seç → indir (Tüm Fişler, Akaryakıt, Giderler, İstasyon/Personel/Günlük özet).
+
+Ayrıntılı, ekran ekran anlatım için [PDF kılavuza](docs/SCE-FIS-Kullanim-Kilavuzu.pdf) bakın.
 
 ---
 
 ## Geliştirme
 
 ```bash
-# Sunucu — yerelde Neon gerekmez (gömülü Postgres):
+# Sunucu: yerelde Neon gerekmez (gömülü Postgres)
 cd server
-echo DATABASE_URL=pglite://./.pglite > .env.local
-echo JWT_SECRET=yerel-test-anahtari-en-az-32-karakter-olmali >> .env.local
-npm install && npm run db:migrate
-npm run create-company -- --company "Test" --name "Test" --email a@test.com --password Sifre1234
-npm run build && npm start            # http://localhost:3000
-BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 npm run test:e2e
+npm install
+export DATABASE_URL=pglite://./.pglite        # .env.local'daki Neon adresini ezer
+npm run db:migrate
+npm run create-company -- --company "Test" --name "Test" --email a@test.com --password Sifre1234 --super
+npm run build && npm start                    # http://localhost:3000
+BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 npm run test:e2e   # 66 test
 
-# Mobil (Flutter SDK + Android Studio kuruluysa):
+# Mobil
 cd mobile
 flutter create --platforms=android --org com.sceinnovation --project-name sce_fis .
 bash ../ci/patch-android.sh
 flutter run --dart-define=API_URL=http://BILGISAYAR_IP:3000
 flutter test
 ```
+Android derlemesi **JDK 21** ister. Proje yolunda Türkçe karakter varsa (ör. `Masaüstü`) Gradle sorun çıkarabilir; ASCII bir klasörde derleyin.
 
-## API
+## API (özet)
 
 | Uç | Açıklama |
 |---|---|
-| `POST /api/auth/login` | E-posta + şifre → oturum anahtarı (30 gün) |
-| `GET /api/me` | Kullanıcı, şirket, rol, yetkili istasyonlar |
-| `GET/POST /api/stations` | İstasyon listesi / ekleme (yönetici) |
-| `GET/POST /api/users` | Kullanıcı listesi / ekleme (yönetici) |
-| `GET /api/receipts` | Liste: `type, status, station_id, from, to, q, limit, offset` |
-| `POST /api/receipts` | Fiş + fotoğraf (base64). `idempotency_key` ile tekrar gönderim güvenli |
-| `GET/PATCH /api/receipts/:id` | Detay / düzeltme / onay-ret |
-| `GET /api/receipts/:id/image` | Fiş fotoğrafı (yetki kontrollü) |
-| `GET /api/stats` | Ana ekran özetleri |
-| `POST /api/exports` | Excel isteği → 10 dk geçerli indirme bağlantısı |
+| `POST /api/auth/login` · `register` · `forgot` | Giriş, işletme kaydı, şifre talebi |
+| `GET /api/me` · `POST /api/me/password` | Oturum bilgisi, şifre değiştirme |
+| `GET/POST /api/stations` · `PATCH /api/stations/:id` | İstasyonlar |
+| `GET/POST /api/users` · `PATCH /api/users/:id` | Kullanıcılar |
+| `GET/POST /api/receipts` · `GET/PATCH /api/receipts/:id` · `/image` | Fişler (idempotent yükleme, mükerrer kontrolü) |
+| `GET /api/stats` · `/api/stats/daily` | Özetler |
+| `POST /api/exports` | Excel (10 dk geçerli indirme bağlantısı) |
+| `/api/admin/*` | Şirketler, üyeler, gelir-gider, şifre talepleri (süper yönetici) |
 
-## MVP sınırları ve sonraki adımlar
-- Fotoğraflar Neon'da saklanıyor (~150 KB/fiş, ücretsiz katmanda ~3.000 fiş). Hacim büyüyünce **Vercel Blob / Cloudflare R2**'ye taşınmalı.
-- Kullanıcı düzenleme/pasifleştirme ve şifre sıfırlama ekranları yok (şimdilik yeni kullanıcı açılır; veritabanından `is_active=false` yapılabilir).
-- iOS derlemesi için Apple Developer hesabı ve macOS runner gerekir; kod Flutter olduğu için hazır.
-- Uygulama ikonu varsayılan Flutter ikonu; logo hazır olunca `flutter_launcher_icons` ile eklenir.
-- Sonraki sürüm: muhasebe programı aktarımı (Luca/Logo/Mikro), e-Arşiv sorgulama, yapay zekâ ile gelişmiş okuma, web yönetim paneli.
-- SCE Fiş, fişlerin dijital arşivi ve raporudur; resmi e-belgelerin yerine geçmez. Plaka ve VKN bilgileri için KVKK aydınlatma metni hazırlanmalıdır.
+## Sınırlar ve sonraki adımlar
+- Fotoğraflar Neon'da (~150 KB/fiş; ücretsiz katmanda ~3.000 fiş). Hacim büyüyünce Vercel Blob / Cloudflare R2'ye taşınmalı.
+- Şifre sıfırlama e-postası otomatik gitmiyor; talep panele düşer, SCE yeni şifre verir. (Sonra: e-posta servisi.)
+- Paket limitleri bilgi amaçlı; ödeme altyapısı (iyzico/PayTR) sonraki adım.
+- iOS için Apple Developer hesabı + macOS gerekir; kod hazır.
+- Uygulama ikonu varsayılan; logo hazır olunca eklenecek.
+- SCE Fiş fişlerin dijital arşivi ve raporudur; resmi e-belgelerin yerine geçmez. Plaka/VKN için KVKK aydınlatma metni hazırlanmalı.

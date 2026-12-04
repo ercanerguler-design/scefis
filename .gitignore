@@ -7,7 +7,7 @@ keys/
 # Sunucu
 server/node_modules/
 server/.next/
-server/.pglite/
+server/.pglite*/
 server/next-env.d.ts
 server/*.tsbuildinfo
 server/.vercel
@@ -26,3 +26,5 @@ mobile/.idea/
 .DS_Store
 Thumbs.db
 *.apk
+# Web sitesinden indirilen uygulama (arm64, ~40 MB) — bilerek commit edilir
+!server/public/sce-fis.apk

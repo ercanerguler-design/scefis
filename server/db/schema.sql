@@ -137,3 +137,40 @@ create table if not exists audit_logs (
   created_at timestamptz not null default now()
 );
 create index if not exists idx_audit_company_date on audit_logs(company_id, created_at);
+
+-- ---------- v2: süper admin, üyelik paketleri, kayıt bilgileri ----------
+alter table users add column if not exists is_super_admin boolean not null default false;
+alter table users add column if not exists last_login_at timestamptz;
+
+alter table companies add column if not exists plan text not null default 'free';        -- free | starter | chain | corporate | enterprise
+alter table companies add column if not exists plan_expires_at timestamptz;
+alter table companies add column if not exists phone text;
+alter table companies add column if not exists city text;
+alter table companies add column if not exists sector text;
+alter table companies add column if not exists notes text;                                -- süper admin notu
+
+-- ---------- v3: gelir-gider defteri, şifre sıfırlama talepleri ----------
+create table if not exists finance_entries (
+  id uuid primary key default gen_random_uuid(),
+  kind text not null check (kind in ('income', 'expense')),
+  amount numeric(14,2) not null check (amount >= 0),
+  entry_date date not null default current_date,
+  category text,
+  description text,
+  company_id uuid references companies(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_finance_date on finance_entries(entry_date);
+
+create table if not exists password_reset_requests (
+  id uuid primary key default gen_random_uuid(),
+  email text not null,
+  user_id uuid references users(id),
+  status text not null default 'open' check (status in ('open', 'done', 'dismissed')),
+  note text,
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz,
+  resolved_by uuid references users(id)
+);
+create index if not exists idx_reset_status on password_reset_requests(status, created_at);

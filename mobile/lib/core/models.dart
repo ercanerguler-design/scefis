@@ -20,6 +20,7 @@ class Me {
   final String companyName;
   final String role;
   final String roleLabel;
+  final String planName;
   final List<Station> stations;
 
   Me({
@@ -30,6 +31,7 @@ class Me {
     required this.companyName,
     required this.role,
     required this.roleLabel,
+    this.planName = 'Ücretsiz',
     required this.stations,
   });
 
@@ -47,6 +49,7 @@ class Me {
       companyName: c['name'] as String,
       role: j['role'] as String,
       roleLabel: (j['role_label'] ?? j['role']) as String,
+      planName: ((c['plan'] as Map<String, dynamic>?)?['name'] as String?) ?? 'Ücretsiz',
       stations: (j['stations'] as List).map((e) => Station.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }

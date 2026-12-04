@@ -10,7 +10,8 @@ export const GET = handle(async (req: Request) => {
   const ctx = await requireAuth(req);
   requireRole(ctx, 'company_admin');
   const rows = await query(
-    `select u.id, u.full_name, u.email, u.phone, u.is_active, m.role,
+    `select u.id, u.full_name, u.email, u.phone, u.is_active, u.last_login_at, m.role,
+            (select count(*)::int from receipts r where r.uploaded_by = u.id and r.company_id = m.company_id) as receipt_count,
             coalesce(
               (select json_agg(json_build_object('id', s.id, 'name', s.name) order by s.name)
                  from station_members sm join stations s on s.id = sm.station_id

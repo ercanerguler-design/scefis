@@ -18,5 +18,6 @@ export const POST = handle(async (req: Request) => {
   if (!u || !ok || !u.is_active) throw new HttpError(401, 'E-posta veya şifre hatalı');
 
   const ctx = await loadCtx(u.id);
+  await query(`update users set last_login_at = now() where id = $1`, [u.id]);
   return Response.json({ token: await signSession(u.id), me: meDto(ctx) });
 });
