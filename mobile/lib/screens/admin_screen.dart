@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/theme.dart';
@@ -166,6 +169,128 @@ class _UsersTabState extends State<_UsersTab> {
     }
   }
 
+  String _genPassword() {
+    const a = 'ABCDEFGHJKLMNPRSTUVYZabcdefghjkmnprstuvyz23456789';
+    final r = Random.secure();
+    return 'Sce-${List.generate(8, (_) => a[r.nextInt(a.length)]).join()}';
+  }
+
+  Future<void> _changePassword(Map<String, dynamic> u) async {
+    final c = TextEditingController(text: _genPassword());
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Şifre değiştir'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(u['full_name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(u['email'] as String, style: const TextStyle(color: Brand.muted)),
+          const SizedBox(height: 12),
+          TextField(controller: c, decoration: fieldDecoration.copyWith(labelText: 'Yeni şifre (en az 6)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet')),
+        ],
+      ),
+    );
+    final pw = c.text.trim();
+    c.dispose();
+    if (ok != true) return;
+    try {
+      await app.api.patch('/api/users/${u['id']}', {'password': pw});
+      await Clipboard.setData(ClipboardData(
+          text: 'SCE FİŞ giriş bilgileriniz\nE-posta: ${u['email']}\nŞifre: $pw\n(Profil > Şifre değiştir bölümünden değiştirebilirsiniz.)'));
+      if (mounted) showSnack(context, 'Şifre değişti. Giriş bilgileri panoya kopyalandı, personele iletin.');
+    } catch (e) {
+      if (mounted) showSnack(context, app.errorText(e), error: true);
+    }
+  }
+
+  Future<void> _toggle(Map<String, dynamic> u) async {
+    final active = u['is_active'] == true;
+    try {
+      await app.api.patch('/api/users/${u['id']}', {'is_active': !active});
+      await _load();
+      if (mounted) showSnack(context, active ? 'Kullanıcı pasifleştirildi (giriş yapamaz).' : 'Kullanıcı yeniden aktif.');
+    } catch (e) {
+      if (mounted) showSnack(context, app.errorText(e), error: true);
+    }
+  }
+
+  Future<void> _delete(Map<String, dynamic> u) async {
+    final receipts = (u['receipt_count'] as num?)?.toInt() ?? 0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.person_remove_outlined, color: Brand.red),
+        title: const Text('Kullanıcıyı sil'),
+        content: Text('${u['full_name']} silinsin mi?\n\n'
+            '${receipts > 0 ? 'Hesap kapatılır. Eklediği $receipts fiş şirket kayıtlarında korunur.' : 'Hesap tamamen silinir.'}\n'
+            'Bu işlem geri alınamaz.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Brand.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await app.api.delete('/api/users/${u['id']}');
+      await _load();
+      if (mounted) showSnack(context, '${u['full_name']} silindi.');
+    } catch (e) {
+      if (mounted) showSnack(context, app.errorText(e), error: true);
+    }
+  }
+
+  Future<void> _actions(Map<String, dynamic> u) async {
+    final self = u['id'] == app.me?.userId;
+    final active = u['is_active'] == true;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            title: Text(u['full_name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('${u['email']} · ${u['role_label'] ?? u['role']}'),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.key_outlined),
+            title: const Text('Şifresini değiştir'),
+            onTap: () => Navigator.pop(ctx, 'password'),
+          ),
+          if (!self)
+            ListTile(
+              leading: Icon(active ? Icons.pause_circle_outline : Icons.play_circle_outline),
+              title: Text(active ? 'Pasifleştir (giriş yapamaz)' : 'Aktifleştir'),
+              onTap: () => Navigator.pop(ctx, 'toggle'),
+            ),
+          if (!self)
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Brand.red),
+              title: const Text('Kullanıcıyı sil', style: TextStyle(color: Brand.red)),
+              onTap: () => Navigator.pop(ctx, 'delete'),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    switch (action) {
+      case 'password':
+        await _changePassword(u);
+      case 'toggle':
+        await _toggle(u);
+      case 'delete':
+        await _delete(u);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _items;
@@ -182,6 +307,7 @@ class _UsersTabState extends State<_UsersTab> {
                     Card(
                       elevation: 0,
                       child: ListTile(
+                        onTap: () => _actions(u),
                         leading: CircleAvatar(
                           child: Text((u['full_name'] as String).isEmpty ? '?' : (u['full_name'] as String)[0]),
                         ),
@@ -190,8 +316,10 @@ class _UsersTabState extends State<_UsersTab> {
                           u['email'] as String,
                           (u['role_label'] ?? u['role']) as String,
                           ...((u['stations'] as List).map((s) => (s as Map)['name'] as String)),
-                        ].join(' · ')),
-                        trailing: u['is_active'] == true ? null : const Text('Pasif', style: TextStyle(color: Brand.red)),
+                        ].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                        trailing: u['is_active'] == true
+                            ? const Icon(Icons.more_vert)
+                            : const Text('Pasif', style: TextStyle(color: Brand.red)),
                       ),
                     ),
                 ],

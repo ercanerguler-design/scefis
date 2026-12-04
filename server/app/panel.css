@@ -123,6 +123,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* Rozetler */
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
 .chip-submitted { background: #eefafb; color: #0e8f99; }
+.chip-draft { background: #eef1f6; color: #55657c; }
 .chip-pending_review { background: #fff4e5; color: #b8650a; }
 .chip-approved { background: #e8f7ef; color: #17733f; }
 .chip-rejected { background: #fdecec; color: #a0261d; }

@@ -73,7 +73,7 @@ export default function ReceiptsPage() {
         <select className="select" value={f.status} onChange={set('status')}>
           <option value="">Tüm durumlar</option>
           <option value="pending_review">Kontrol bekleyen</option>
-          <option value="submitted">Kaydedildi</option>
+          <option value="submitted">Onay bekliyor</option>
           <option value="approved">Onaylı</option>
           <option value="rejected">Reddedilen</option>
         </select>

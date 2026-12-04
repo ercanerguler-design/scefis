@@ -82,6 +82,8 @@ export const POST = handle(async (req: Request) => {
     qr_payload: optStr(b.qr_payload, 'QR', 4000),
     ocr_confidence: optNum(b.ocr_confidence, 'Güven', 0, 1),
   };
+  // Yeni uygulama fişleri sepete (taslak) koyar; personel "Onaya gönder" deyince yöneticiye düşer
+  const draft = b.draft === true;
   if (f.total_amount === null) throw new HttpError(400, 'Genel toplam zorunlu');
 
   if (typeof b.image_base64 !== 'string') throw new HttpError(400, 'Fiş fotoğrafı zorunlu');
@@ -121,11 +123,12 @@ export const POST = handle(async (req: Request) => {
         `insert into receipts (
            company_id, station_id, uploaded_by, receipt_type, status, source, receipt_number, vendor_name,
            vendor_tax_number, vehicle_plate, fuel_type, fuel_liters, unit_price, receipt_date, tax_amount,
-           total_amount, ocr_text, qr_payload, ocr_confidence, image_sha256, idempotency_key, possible_duplicate_of)
-         values ($1,$2,$3,$4::receipt_type,$5::receipt_status,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+           total_amount, ocr_text, qr_payload, ocr_confidence, image_sha256, idempotency_key, possible_duplicate_of, submitted_at)
+         values ($1,$2,$3,$4::receipt_type,$5::receipt_status,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
+                 case when $5::text = 'draft' then null else now() end)
          returning id`,
         [
-          ctx.companyId, stationId, ctx.userId, f.receipt_type, dupe ? 'pending_review' : 'submitted', f.source,
+          ctx.companyId, stationId, ctx.userId, f.receipt_type, draft ? 'draft' : dupe ? 'pending_review' : 'submitted', f.source,
           f.receipt_number, f.vendor_name, f.vendor_tax_number, f.vehicle_plate, f.fuel_type, f.fuel_liters,
           f.unit_price, f.receipt_date, f.tax_amount, f.total_amount, f.ocr_text, f.qr_payload, f.ocr_confidence,
           sha, idempotencyKey, dupe?.id ?? null,

@@ -203,3 +203,10 @@ create table if not exists leads (
   updated_at timestamptz
 );
 create index if not exists leads_status_idx on leads (status, created_at desc);
+
+-- ---------- v6: toplama sepeti (taslak) ve kullanıcı silme ----------
+-- draft: personel fişi taradı ama "Onaya gönder" demedi; yönetici görmez, raporlara girmez
+alter type receipt_status add value if not exists 'draft';
+alter table receipts add column if not exists submitted_at timestamptz;
+-- Fişi olan kullanıcı silinince kaydı korunur (fişlerde adı görünsün), hesap kapatılır
+alter table users add column if not exists deleted_at timestamptz;

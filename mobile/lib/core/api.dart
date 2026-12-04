@@ -60,6 +60,9 @@ class ApiClient {
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) =>
       _send('PATCH', path, body: body);
 
+  Future<Map<String, dynamic>> delete(String path, [Map<String, dynamic>? body]) =>
+      _send('DELETE', path, body: body);
+
   Future<Map<String, dynamic>> _send(
     String method,
     String path, {

@@ -88,6 +88,22 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
     };
   }, [id, onClose, toast]);
 
+  async function remove() {
+    if (!r || !confirm(`${money(r.total_amount)} tutarındaki fiş kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`)) return;
+    setBusy(true);
+    try {
+      await api(`/api/receipts/${id}`, { method: 'DELETE' });
+      toast('Fiş silindi');
+      onChanged();
+      refreshPending();
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function patch(body: Record<string, unknown>, msg: string) {
     setBusy(true);
     try {
@@ -149,7 +165,10 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
   };
 
   const manager = isManager(me);
-  const canEdit = r && (manager ? r.status !== 'approved' : r.uploaded_by === me.user.id && ['submitted', 'pending_review'].includes(r.status));
+  const draft = r?.status === 'draft';
+  const canEdit = r && (manager ? r.status !== 'approved' : r.uploaded_by === me.user.id && ['draft', 'submitted', 'pending_review'].includes(r.status));
+  const canDelete = r && (draft ? r.uploaded_by === me.user.id : manager && r.status !== 'approved');
+  const review = manager && !draft;
   const F = (label: string, k: string, type = 'text') => (
     <div className="field">
       <label>{label}</label>
@@ -226,21 +245,23 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
                 <dt>Kaynak</dt><dd>{r.source.toUpperCase()}</dd>
               </dl>
               <div className="actions-row">
-                {manager && r.status !== 'approved' && (
+                {review && r.status !== 'approved' && (
                   <button className="btn btn-success" disabled={busy} onClick={() => patch({ status: 'approved' }, 'Fiş onaylandı')}>
                     <Icon name="check" size={16} /> Onayla
                   </button>
                 )}
-                {manager && r.status !== 'approved' && r.status !== 'rejected' && (
+                {review && r.status !== 'approved' && r.status !== 'rejected' && (
                   <button className="btn btn-danger" disabled={busy} onClick={reject}><Icon name="x" size={16} /> Reddet</button>
                 )}
-                {manager && (r.status === 'approved' || r.status === 'rejected') && (
+                {review && (r.status === 'approved' || r.status === 'rejected') && (
                   <button className="btn btn-ghost" disabled={busy} onClick={() => patch({ status: 'submitted' }, 'Durum geri alındı')}>
                     {r.status === 'approved' ? 'Onayı geri al' : 'Reddi geri al'}
                   </button>
                 )}
                 {canEdit && <button className="btn btn-ghost" disabled={busy} onClick={startEdit}><Icon name="edit" size={16} /> Düzelt</button>}
+                {canDelete && <button className="btn btn-ghost" style={{ color: '#b3261e' }} disabled={busy} onClick={remove}><Icon name="trash" size={16} /> Sil</button>}
               </div>
+              {draft && <div className="alert alert-info" style={{ marginTop: 12 }}>Bu fiş sepette; mobil uygulamadan “Onaya gönder” denince yöneticiye düşer.</div>}
               {r.ocr_text && (
                 <details style={{ marginTop: 20 }}>
                   <summary style={{ cursor: 'pointer', color: '#5b6b82', fontSize: 14 }}>Okunan ham metin</summary>

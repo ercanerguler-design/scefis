@@ -77,6 +77,23 @@ class UploadQueue extends ChangeNotifier {
   bool _again = false; // gönderim sürerken yeni fiş geldiyse tur bitince tekrar çalış
 
   List<QueuedReceipt> itemsFor(String userId) => _items.where((e) => e.userId == userId).toList();
+
+  /// Sepete eklenmiş ama henüz sunucuya yüklenmemiş fişler
+  List<QueuedReceipt> draftsFor(String userId) =>
+      _items.where((e) => e.userId == userId && e.payload['draft'] == true).toList();
+
+  /// Sepeti sıfırlarken telefonda bekleyen (yüklenmemiş) sepet fişlerini de sil
+  Future<int> removeDrafts(String userId, {Set<String>? keys}) async {
+    final list = draftsFor(userId).where((e) => keys == null || keys.contains(e.key)).toList();
+    for (final e in list) {
+      _items.removeWhere((x) => x.key == e.key);
+      try {
+        await File(e.imagePath).delete();
+      } catch (_) {}
+    }
+    if (list.isNotEmpty) await _save();
+    return list.length;
+  }
   int countFor(String userId) => _items.where((e) => e.userId == userId).length;
   bool get syncing => _syncing;
 

@@ -23,7 +23,7 @@ export const GET = handle(async (req: Request) => {
             count(*) filter (where r.receipt_type <> 'fuel')::int as expense_count,
             coalesce(sum(r.total_amount), 0)::float8 as total_amount
        from receipts r
-      where ${scope} and r.created_at >= ${since}::timestamptz and r.status <> 'rejected'`,
+      where ${scope} and r.created_at >= ${since}::timestamptz and r.status not in ('rejected', 'draft')`,
     params,
   );
 
@@ -35,7 +35,15 @@ export const GET = handle(async (req: Request) => {
   const scope3 = receiptScope(ctx, filters, p3);
   const recent = await query(`${RECEIPT_SELECT} where ${scope3} order by r.created_at desc limit 5`, p3);
 
+  // Personelin sepeti: taranmış ama henüz onaya gönderilmemiş fişler
+  const [batch] = await query(
+    `select count(*)::int as count, coalesce(sum(total_amount), 0)::float8 as total
+       from receipts where uploaded_by = $1 and company_id = $2 and status = 'draft'`,
+    [ctx.userId, ctx.companyId],
+  );
+
   return Response.json({
+    batch,
     today: t,
     pending_review: pending.c,
     recent: recent.map(receiptDto),

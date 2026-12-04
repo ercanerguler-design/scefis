@@ -58,7 +58,7 @@ npm run db:migrate          # server/.env.local içindeki DATABASE_URL'e uygular
    - `RESEND_API_KEY` → Resend anahtarı (şifre yenileme e-postaları ve SCE bildirimleri)
    - `RESEND_FROM` → `SCE FİŞ <noreply@scegrup.com>` (scegrup.com Resend'de doğrulanmış)
    - `APP_URL` → `https://scefis.vercel.app` (e-postadaki bağlantılar bu adrese gider)
-   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.2.0`
+   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.3.0`
    - (isteğe bağlı) `SCE_NOTIFY_EMAIL` → bildirimlerin gideceği adres (varsayılan `sce@scegrup.com`)
 5. **Settings → Deployment Protection → Vercel Authentication: Disabled.** Açık kalırsa ziyaretçiler siteyi göremez.
 6. **Deploy.** Kontrol: `https://scefis.vercel.app/api/health` → `{"ok":true}`. Ayar eksikse burada hangi değişkenin eksik olduğu yazar.
@@ -66,13 +66,14 @@ npm run db:migrate          # server/.env.local içindeki DATABASE_URL'e uygular
 Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** ile bağlayabilirsiniz. Uygulamada **Sunucu ayarı**ndan adres değiştirilebilir; kalıcı olması için APK yeni adresle yeniden derlenir.
 
 ### 3) APK (doğrudan dağıtım, Play Store yok)
+- Özel alan adı: **https://scegrup.online** (Natro DNS → Vercel). `scefis.vercel.app` de çalışmaya devam eder; APK bu adresle derlendiği için kaldırılmamalıdır.
 - Site APK'yı kendisi sunar: `https://scefis.vercel.app/sce-fis.apk`.
 - Yeni sürüm çıkarmak için:
   ```bash
   cd mobile
   flutter build apk --release --split-per-abi --target-platform android-arm64 \
-    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.2.0 \
-    --build-name 1.2.0 --build-number 3
+    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.3.0 \
+    --build-name 1.3.0 --build-number 4
   ```
   Çıkan `app-arm64-v8a-release.apk` dosyasını `server/public/sce-fis.apk` üzerine kopyalayın, commit + push. Vercel otomatik yayınlar.
 - **İmza anahtarı (`keys/sce-fis.keystore`) hep aynı olmalı.** Anahtar değişirse telefonlar güncellemeyi kuramaz.
@@ -94,11 +95,11 @@ Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** il
 
 | Rol | Görür | Yapar |
 |---|---|---|
-| SCE süper yönetici | Tüm şirketler | Paket atar, şirket açar, şifre sıfırlar, gelir-gider tutar |
-| Şirket yöneticisi | Şirketin tüm istasyonları | İstasyon ve kullanıcı yönetir, onaylar, rapor alır |
+| SCE süper yönetici | Tüm şirketler | Paket atar, şirket açar/siler, üye siler, şifre sıfırlar, gelir-gider tutar |
+| Şirket yöneticisi | Şirketin tüm istasyonları | İstasyon ve kullanıcı yönetir (şifre değiştirir, siler), onaylar, rapor alır |
 | Bölge yöneticisi | Atandığı istasyonlar | Onay, düzeltme, rapor |
 | İstasyon müdürü | Atandığı istasyon(lar) | Onay, düzeltme, rapor |
-| Personel | Kendi fişleri | Fiş tarar, onaydan önce kendi fişini düzeltir |
+| Personel | Kendi fişleri | Fiş tarar, sepette toplar, onaya gönderir; onaydan önce kendi fişini düzeltir |
 
 Yetkiler sunucuda kontrol edilir. Bir şirket başka bir şirketin verisini hiçbir şekilde göremez.
 
@@ -106,12 +107,14 @@ Yetkiler sunucuda kontrol edilir. Bir şirket başka bir şirketin verisini hiç
 
 1. Yönetici web panelinden istasyonları ve personeli ekler.
 2. Personel APK'yı kurar, giriş yapar ("Beni hatırla" ile bir daha şifre sormaz) → **FİŞ TARA** → bilgiler otomatik dolar → kontrol → kaydet.
-   - **Seri tarama:** "Kaydet ve sıradaki fişi tara" → fiş telefona yazılır, kamera hemen yeniden açılır; gönderim arka planda sırayla yapılır, personel beklemez.
-   - Eğik çekilmiş fotoğraf düzeltilir; OCR'ın rakam karıştırmaları (O/0, I/1) ve toplam–KDV tutarsızlıkları otomatik ayıklanır.
+   - **Seri tarama + toplama sepeti:** "Sepete ekle · sıradaki fiş" → fiş telefona yazılır, kamera hemen yeniden açılır; yükleme arka planda yapılır. Fişler **sepette** (taslak) birikir: personel toplamı görür, **Onaya gönder** demeden yöneticiye gitmez, raporlara girmez. Karıştıysa **Sıfırla** ile sepet boşaltılır.
+   - **Toplam tutar okuma puanlamalıdır:** GENEL TOPLAM / ÖDENECEK / TOPLAM / TUTAR / KART / NAKİT adayları; aynı tutarın birden çok satırda geçmesi, KDV oranıyla (%1–%20) uyum, akaryakıtta litre × birim fiyat ve nakit − para üstü ile doğrulanır. Ara toplam, indirim, oran (%20,00) ve kart numarası elenir.
+   - Eğik çekilmiş fotoğraf düzeltilir; OCR'ın rakam karıştırmaları (O/0, I/1, "T0PLAM") otomatik ayıklanır.
    - QR okuma ve çevrimdışı kuyruk desteklenir.
 3. Aynı fotoğraf ikinci kez yüklenemez; aynı fiş no + tutar farklı fotoğrafla gelirse **Kontrol bekliyor** olarak yöneticiye düşer.
-4. Müdür/yönetici onaylar, reddeder veya düzeltir; tüm işlemler kayıt altına alınır.
-5. **Excel raporları:** tarih + istasyon + tür seç → indir (Tüm Fişler, Akaryakıt, Giderler, İstasyon/Personel/Günlük özet).
+4. Müdür/yönetici onaylar, reddeder, düzeltir veya (onaylanmamışsa) siler; tüm işlemler kayıt altına alınır.
+5. **Silme:** şirket yöneticisi personelini siler / şifresini değiştirir; SCE süper yöneticisi üye ve şirket siler (şirket adını yazarak onay). Fişi olan kullanıcı silinince fişleri muhasebe kaydı olarak adıyla korunur, e-postası serbest kalır.
+6. **Excel raporları:** tarih + istasyon + tür seç → indir (Tüm Fişler, Akaryakıt, Giderler, İstasyon/Personel/Günlük özet).
 
 Ayrıntılı, ekran ekran anlatım için [PDF kılavuza](docs/SCE-FIS-Kullanim-Kilavuzu.pdf) bakın.
 
@@ -127,7 +130,7 @@ export DATABASE_URL=pglite://./.pglite        # .env.local'daki Neon adresini ez
 npm run db:migrate
 npm run create-company -- --company "Test" --name "Test" --email a@test.com --password Sifre1234 --super
 npm run build && npm start                    # http://localhost:3000
-BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 MAIL_OUTBOX_FILE=./outbox.jsonl npm run test:e2e   # 88 test (sunucu da MAIL_OUTBOX_FILE ile başlatılır)
+BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 MAIL_OUTBOX_FILE=./outbox.jsonl npm run test:e2e   # 125 test (sunucu da MAIL_OUTBOX_FILE ile başlatılır)
 
 # Mobil
 cd mobile

@@ -20,7 +20,7 @@ export const GET = handle(async (req: Request) => {
             coalesce(sum(r.total_amount), 0)::float8 as total,
             count(*) filter (where r.receipt_type = 'fuel')::int as fuel
        from receipts r
-      where ${s1} and r.created_at >= $${p1.length}::timestamptz and r.status <> 'rejected'
+      where ${s1} and r.created_at >= $${p1.length}::timestamptz and r.status not in ('rejected', 'draft')
       group by 1 order by 1`,
     p1,
   );
@@ -37,7 +37,7 @@ export const GET = handle(async (req: Request) => {
   const byStation = await query(
     `select s.name, count(*)::int as count, coalesce(sum(r.total_amount), 0)::float8 as total
        from receipts r join stations s on s.id = r.station_id
-      where ${s2} and r.created_at >= $${p2.length}::timestamptz and r.status <> 'rejected'
+      where ${s2} and r.created_at >= $${p2.length}::timestamptz and r.status not in ('rejected', 'draft')
       group by s.name order by total desc limit 8`,
     p2,
   );
@@ -51,7 +51,7 @@ export const GET = handle(async (req: Request) => {
             count(*) filter (where r.status = 'approved')::int as approved,
             count(*) filter (where r.status = 'submitted')::int as submitted,
             count(*) filter (where r.status = 'rejected')::int as rejected
-       from receipts r where ${s3}`,
+       from receipts r where ${s3} and r.status <> 'draft'`,
     p3,
   );
 

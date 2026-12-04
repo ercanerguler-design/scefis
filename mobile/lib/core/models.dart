@@ -57,7 +57,8 @@ class Me {
 
 const receiptTypeLabels = {'fuel': 'Akaryakıt', 'expense': 'Gider', 'other': 'Diğer'};
 const receiptStatusLabels = {
-  'submitted': 'Kaydedildi',
+  'draft': 'Sepette',
+  'submitted': 'Onay bekliyor',
   'pending_review': 'Kontrol bekliyor',
   'approved': 'Onaylandı',
   'rejected': 'Reddedildi',

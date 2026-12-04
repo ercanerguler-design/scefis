@@ -4,11 +4,13 @@ import 'package:image_picker/image_picker.dart';
 import '../core/app_state.dart';
 import '../ocr/ocr_service.dart';
 import '../ocr/receipt_parser.dart';
+import 'batch_screen.dart';
 import 'receipt_form_screen.dart';
 
-/// Fiş tarama akışı: fotoğraf → cihazda OCR → kontrol ekranı → kayıt.
-/// "Kaydet ve sıradaki" seçilirse kamera hemen yeniden açılır (art arda toplu tarama).
-Future<void> startScanFlow(BuildContext context, {bool fromGallery = false}) async {
+/// Fiş tarama akışı: fotoğraf → cihazda OCR → kontrol ekranı → sepete ekle.
+/// "Sepete ekle ve sıradaki" seçilirse kamera hemen yeniden açılır (art arda toplu tarama).
+/// Tarama bitince sepet açılır: personel toplamı görür, "Onaya gönder" ile yöneticiye iletir.
+Future<void> startScanFlow(BuildContext context, {bool fromGallery = false, bool openBatch = true}) async {
   if (app.station == null) {
     showSnack(context, 'Size atanmış bir istasyon yok. Yöneticinize başvurun.', error: true);
     return;
@@ -22,9 +24,10 @@ Future<void> startScanFlow(BuildContext context, {bool fromGallery = false}) asy
       try {
         shot = await picker.pickImage(
           source: fromGallery ? ImageSource.gallery : ImageSource.camera,
-          maxWidth: 1600,
-          maxHeight: 3200,
-          imageQuality: 75,
+          // Küçük yazılar (tutar, KDV) net okunsun diye yüksek çözünürlük; dosya ~0,5–1,5 MB kalır
+          maxWidth: 1800,
+          maxHeight: 3600,
+          imageQuality: 80,
         );
       } catch (e) {
         if (context.mounted) showSnack(context, 'Kamera açılamadı: $e', error: true);
@@ -46,9 +49,8 @@ Future<void> startScanFlow(BuildContext context, {bool fromGallery = false}) asy
   } finally {
     ocr.dispose();
   }
-  if (count > 1 && context.mounted) {
-    final waiting = app.queue.countFor(app.me!.userId);
-    showSnack(context, waiting > 0 ? '$count fiş kaydedildi · $waiting fiş gönderiliyor.' : '$count fiş kaydedildi ve gönderildi ✓');
+  if (count > 0 && openBatch && context.mounted) {
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const BatchScreen()));
   }
 }
 

@@ -19,7 +19,7 @@ export function genPassword() {
 }
 
 /** Şifre sıfırlama penceresi (üyeler ve talepler sayfasında ortak) */
-export function ResetPasswordModal({ member, onClose, onDone }: { member: { id: string; full_name: string | null; email: string }; onClose: () => void; onDone: () => void }) {
+export function ResetPasswordModal({ member, onClose, onDone, endpoint }: { member: { id: string; full_name: string | null; email: string }; onClose: () => void; onDone: () => void; endpoint?: string }) {
   const { toast } = usePanel();
   const [pw, setPw] = useState(genPassword);
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ export function ResetPasswordModal({ member, onClose, onDone }: { member: { id: 
   async function save() {
     setBusy(true);
     try {
-      await api(`/api/admin/users/${member.id}`, { method: 'PATCH', body: { password: pw } });
+      await api(endpoint ?? `/api/admin/users/${member.id}`, { method: 'PATCH', body: { password: pw } });
       setDone(true);
       toast('Şifre güncellendi');
       onDone();
@@ -68,6 +68,39 @@ export function ResetPasswordModal({ member, onClose, onDone }: { member: { id: 
         <div className="alert alert-ok">Şifre değişti. Bilgileri kopyalayıp kullanıcıya WhatsApp / e-posta ile iletin. Açık sıfırlama talepleri otomatik kapatıldı.</div>
       ) : (
         <p className="muted" style={{ margin: 0 }}>Kaydettikten sonra giriş bilgilerini tek tıkla kopyalayabilirsiniz.</p>
+      )}
+    </Modal>
+  );
+}
+
+/**
+ * Silme onayı. `confirmText` verilirse kullanıcı bu metni aynen yazmadan silme düğmesi açılmaz
+ * (şirket silme gibi geri dönüşü olmayan işlemler için).
+ */
+export function ConfirmDeleteModal({ title, children, confirmText, busy, onCancel, onConfirm, actionLabel = 'Kalıcı olarak sil' }: {
+  title: string; children: React.ReactNode; confirmText?: string; busy?: boolean; actionLabel?: string;
+  onCancel: () => void; onConfirm: () => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const ok = !confirmText || typed.trim().toLocaleLowerCase('tr') === confirmText.trim().toLocaleLowerCase('tr');
+  return (
+    <Modal
+      title={title}
+      onClose={onCancel}
+      footer={
+        <>
+          <button className="btn btn-ghost" onClick={onCancel}>Vazgeç</button>
+          <button className="btn btn-danger" disabled={!ok || busy} onClick={onConfirm}><Icon name="trash" size={16} /> {busy ? 'Siliniyor…' : actionLabel}</button>
+        </>
+      }
+    >
+      <div className="alert alert-err" style={{ marginTop: 0 }}>Bu işlem geri alınamaz.</div>
+      {children}
+      {confirmText && (
+        <div className="field" style={{ marginTop: 12 }}>
+          <label>Onaylamak için <b>{confirmText}</b> yazın</label>
+          <input className="input" autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </div>
       )}
     </Modal>
   );

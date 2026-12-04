@@ -133,4 +133,53 @@ TOPLAM *1.000,00
       expect(p.tax, 414.33);
     });
   });
+
+  group('toplam tutar: zor durumlar', () {
+    double? total(String t) => parseReceiptText(t).total;
+
+    test('ara toplam ve indirim toplam sanılmaz', () {
+      expect(total('MARKET A.S.\nARA TOPLAM *120,00\nINDIRIM *-20,00\nKDV %10 *9,09\nTOPLAM *100,00\nKART *100,00'), 100.0);
+    });
+    test('nakit ve para üstü: toplam = nakit - para üstü', () {
+      expect(total('BUFE\nKDV *4,17\nNAKIT *100,00\nPARA USTU *75,00'), 25.0);
+    });
+    test('nakit ve para üstü, toplam satırı da varsa toplam', () {
+      expect(total('BUFE\nTOPLAM *25,00\nNAKIT *100,00\nPARA USTU *75,00'), 25.0);
+    });
+    test('OCR TOPLAM kelimesini bozsa da (T0PLAM / TOPLAN)', () {
+      expect(total('X LTD\nT0PLAM *356,40\nKREDI KARTI *356,40'), 356.4);
+      expect(total('X LTD\nTOPKDV *59,40\nTOPLAN *356,40'), 356.4);
+    });
+    test('tutar etiketin altındaki satırda', () {
+      expect(total('X LTD\nTOPKDV  *33,33\nGENEL TOPLAM\n*200,00\nTESEKKURLER'), 200.0);
+    });
+    test('KDV dahil toplam etiketi', () {
+      expect(total('X LTD\nKDV DAHIL TOPLAM 1.180,00 TL\nKDV TUTARI 180,00 TL'), 1180.0);
+    });
+    test('ödenecek tutar (e-arşiv/fatura biçimi)', () {
+      expect(total('MAL HIZMET TOPLAM TUTARI 1.000,00\nHESAPLANAN KDV (%20) 200,00\nVERGILER DAHIL TOPLAM TUTAR 1.200,00\nODENECEK TUTAR 1.200,00'), 1200.0);
+    });
+    test('oran (%20,00) tutar sanılmaz', () {
+      final p = parseReceiptText('X LTD\nKDV %20,00 *20,00\nTOPLAM *120,00');
+      expect(p.total, 120.0);
+      expect(p.tax, 20.0);
+    });
+    test('birden fazla KDV oranı toplanır', () {
+      final p = parseReceiptText('MARKET\nEKMEK *10,10\nDETERJAN *120,00\n%1 *0,10\n%20 *20,00\nTOPLAM *130,10');
+      expect(p.tax, 20.1);
+      expect(p.total, 130.1);
+    });
+    test('akaryakıt: litre x fiyat toplamı doğrular, yanlış TOPLAM elenir', () {
+      final p = parseReceiptText('PETROL OFISI\nMOTORIN\n20,00 LT X 50,00\nTOPKDV *166,67\nTOPLAM *166,67\nKREDI KARTI *1.000,00');
+      expect(p.total, 1000.0);
+      expect(p.liters, 20.0);
+      expect(p.unitPrice, 50.0);
+    });
+    test('kart numarası satırı tutar sanılmaz', () {
+      expect(total('X\nKART NO ************1234\nTOPLAM *75,50\nKREDI KARTI *75,50'), 75.5);
+    });
+    test('etiket yoksa alt kısımdaki en büyük yıldızlı tutar', () {
+      expect(total('X LTD\nURUN A *10,00\nURUN B *15,00\n*25,00'), 25.0);
+    });
+  });
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
-import { ResetPasswordModal, type Member } from '@/components/AdminShared';
+import { ConfirmDeleteModal, ResetPasswordModal, type Member } from '@/components/AdminShared';
 import { usePanel } from '@/components/PanelContext';
 import { ago, api, dt, num } from '@/lib/client';
 
@@ -11,6 +11,8 @@ export default function MembersPage() {
   const [items, setItems] = useState<Member[] | null>(null);
   const [q, setQ] = useState('');
   const [reset, setReset] = useState<Member | null>(null);
+  const [del, setDel] = useState<Member | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback((search = '') => {
     api<{ users: Member[] }>(`/api/admin/users${search ? `?q=${encodeURIComponent(search)}` : ''}`)
@@ -35,6 +37,21 @@ export default function MembersPage() {
     }
   }
 
+  async function remove() {
+    if (!del) return;
+    setBusy(true);
+    try {
+      const r = await api<{ result: string }>(`/api/admin/users/${del.id}`, { method: 'DELETE' });
+      toast(r.result === 'closed' ? `${del.full_name} silindi (fişleri şirkette korunuyor)` : `${del.full_name} silindi`);
+      setDel(null);
+      load(q.trim());
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const list = items ?? [];
   const active7 = list.filter((m) => m.last_login_at && Date.now() - Date.parse(m.last_login_at) < 7 * 864e5).length;
   return (
@@ -42,7 +59,7 @@ export default function MembersPage() {
       <div className="topbar">
         <div>
           <h1>Tüm üyeler</h1>
-          <p>Platformdaki bütün kullanıcılar. Şifre sıfırlayabilir, hesabı durdurabilirsiniz.</p>
+          <p>Platformdaki bütün kullanıcılar. Şifre sıfırlayabilir, hesabı durdurabilir veya silebilirsiniz.</p>
         </div>
         <div className="tools"><button className="btn btn-ghost btn-sm" onClick={() => load(q.trim())}>Yenile</button></div>
       </div>
@@ -87,7 +104,10 @@ export default function MembersPage() {
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <button className="btn btn-ghost btn-sm" onClick={() => setReset(m)}><Icon name="key" size={14} /> Şifre</button>{' '}
                     {m.id !== me.user.id && (
-                      <button className={`btn btn-sm ${m.is_active ? 'btn-danger' : 'btn-ghost'}`} onClick={() => toggle(m)}>{m.is_active ? 'Durdur' : 'Aktifleştir'}</button>
+                      <>
+                        <button className="btn btn-ghost btn-sm" onClick={() => toggle(m)}>{m.is_active ? 'Durdur' : 'Aktifleştir'}</button>{' '}
+                        <button className="btn btn-danger btn-sm" title="Üyeyi sil" onClick={() => setDel(m)}><Icon name="trash" size={14} /></button>
+                      </>
                     )}
                   </td>
                 </tr>
@@ -98,6 +118,17 @@ export default function MembersPage() {
           {!items && <div className="empty">Yükleniyor…</div>}
         </div>
       </div>
+
+      {del && (
+        <ConfirmDeleteModal title="Üyeyi sil" busy={busy} onCancel={() => setDel(null)} onConfirm={remove}>
+          <p style={{ margin: '0 0 8px' }}><b>{del.full_name}</b> · {del.company_name ?? 'şirketsiz'}<br /><span className="muted">{del.email}</span></p>
+          <p className="muted" style={{ margin: 0 }}>
+            {del.receipt_count > 0
+              ? `Hesap kapatılır, e-posta adresi serbest kalır. Eklediği ${del.receipt_count} fiş şirketinin kayıtlarında korunur.`
+              : 'Hesap tamamen silinir.'}
+          </p>
+        </ConfirmDeleteModal>
+      )}
 
       {reset && <ResetPasswordModal member={reset} onClose={() => setReset(null)} onDone={() => load(q.trim())} />}
     </>

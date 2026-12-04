@@ -37,7 +37,7 @@ class _HomeShellState extends State<HomeShell> {
       const ProfileScreen(),
     ];
     final destinations = <NavigationDestination>[
-      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Ana sayfa'),
+      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Ana'),
       const NavigationDestination(
           icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Arşiv'),
       const NavigationDestination(
@@ -53,7 +53,7 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       body: IndexedStack(index: index, children: pages),
-      floatingActionButton: index <= 1
+      floatingActionButton: index == 1
           ? FloatingActionButton.extended(
               onPressed: _scan,
               icon: const Icon(Icons.document_scanner_outlined),
@@ -61,6 +61,11 @@ class _HomeShellState extends State<HomeShell> {
             )
           : null,
       bottomNavigationBar: NavigationBar(
+        height: 64,
+        // 5 sekmede dar ekranlarda etiketler sığsın diye yalnızca seçili olanın etiketi gösterilir
+        labelBehavior: destinations.length > 4
+            ? NavigationDestinationLabelBehavior.onlyShowSelected
+            : NavigationDestinationLabelBehavior.alwaysShow,
         selectedIndex: index,
         onDestinationSelected: (i) {
           setState(() => _index = i);

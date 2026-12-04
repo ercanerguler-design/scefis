@@ -128,7 +128,8 @@ export function ago(iso: string | null | undefined) {
 
 export const TYPE_LABELS: Record<string, string> = { fuel: 'Akaryakıt', expense: 'Gider', other: 'Diğer' };
 export const STATUS_LABELS: Record<string, string> = {
-  submitted: 'Kaydedildi',
+  draft: 'Sepette',
+  submitted: 'Onay bekliyor',
   pending_review: 'Kontrol bekliyor',
   approved: 'Onaylandı',
   rejected: 'Reddedildi',

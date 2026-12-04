@@ -2,6 +2,7 @@ import { audit, query, tx } from '@/lib/db';
 import { handle, HttpError, isUuid, oneOf, optDate, optStr, readJson } from '@/lib/http';
 import { requireAuth, requireSuperAdmin } from '@/lib/auth';
 import { PLAN_IDS } from '@/lib/plans';
+import { purgeCompany } from '@/lib/purge';
 
 export const runtime = 'nodejs';
 
@@ -36,4 +37,26 @@ export const PATCH = handle(async (req: Request, { params }: { params: Promise<{
     await audit(q, id, ctx.userId, 'company.admin_update', 'company', id, { ...b, previous_plan: c.plan });
   });
   return Response.json({ ok: true });
+});
+
+/** Süper admin: şirketi tüm verisiyle kalıcı olarak sil. Gövde: { confirm: "<şirket adı>" } */
+export const DELETE = handle(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+  const ctx = await requireAuth(req);
+  requireSuperAdmin(ctx);
+  const { id } = await params;
+  if (!isUuid(id)) throw new HttpError(404, 'Şirket bulunamadı');
+  if (id === ctx.companyId) throw new HttpError(400, 'Kendi şirketinizi silemezsiniz');
+  const [c] = await query(`select id, name from companies where id = $1`, [id]);
+  if (!c) throw new HttpError(404, 'Şirket bulunamadı');
+  const b = await readJson(req).catch(() => ({}) as Record<string, unknown>);
+  const confirm = typeof b.confirm === 'string' ? b.confirm.trim().toLocaleLowerCase('tr') : '';
+  if (confirm !== String(c.name).trim().toLocaleLowerCase('tr')) {
+    throw new HttpError(400, 'Onay için şirket adını aynen yazın');
+  }
+  const res = await tx(async (q) => {
+    const r = await purgeCompany(q, id);
+    await audit(q, ctx.companyId, ctx.userId, 'admin.company_delete', 'company', null, { company_id: id, name: c.name, ...r });
+    return r;
+  });
+  return Response.json({ ok: true, ...res });
 });

@@ -48,6 +48,14 @@ class _SceFisAppState extends State<SceFisApp> {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      // Telefonda yazı boyutu çok büyük ayarlıysa ekranlar taşmasın: ölçek 0.9–1.15 arasında tutulur
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        return MediaQuery(
+          data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)),
+          child: child!,
+        );
+      },
       home: ListenableBuilder(
         listenable: app,
         builder: (context, _) => app.me == null ? const LoginScreen() : const HomeShell(),

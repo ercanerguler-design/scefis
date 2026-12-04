@@ -112,7 +112,7 @@ export default function Home() {
                     </div>
                     <div className="s-scan">FİŞ TARA<div>Kamerayı aç ve fişi okut</div></div>
                     <div className="s-item"><div><b>Akaryakıt fişi</b><div style={{ color: '#5b6b82' }}>Bugün · 14:32</div></div><div style={{ textAlign: 'right' }}><b>2.486 ₺</b><div><span className="pill pill-ok">Onaylandı</span></div></div></div>
-                    <div className="s-item"><div><b>Kırtasiye Ltd.</b><div style={{ color: '#5b6b82' }}>Bugün · 13:18</div></div><div style={{ textAlign: 'right' }}><b>850 ₺</b><div><span className="pill pill-new">Kaydedildi</span></div></div></div>
+                    <div className="s-item"><div><b>Kırtasiye Ltd.</b><div style={{ color: '#5b6b82' }}>Bugün · 13:18</div></div><div style={{ textAlign: 'right' }}><b>850 ₺</b><div><span className="pill pill-new">Onay bekliyor</span></div></div></div>
                   </div>
                 </div>
               </div>

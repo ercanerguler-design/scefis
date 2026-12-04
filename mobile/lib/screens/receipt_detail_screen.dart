@@ -74,6 +74,37 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
     }
   }
 
+  Future<void> _delete() async {
+    final r = _r!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(r.status == 'draft' ? 'Sepetten çıkar' : 'Fişi sil'),
+        content: Text('${fmtMoney(r.totalAmount)} tutarındaki fiş kalıcı olarak silinsin mi?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Brand.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sil'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    try {
+      await app.api.delete('/api/receipts/${r.id}');
+      if (!mounted) return;
+      showSnack(context, 'Fiş silindi.');
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) showSnack(context, app.errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _edit() async {
     final res = await Navigator.of(context)
         .push<String>(MaterialPageRoute(builder: (_) => ReceiptFormScreen.edit(existing: _r!)));
@@ -90,7 +121,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(width: 130, child: Text(k, style: const TextStyle(color: Brand.muted))),
+              SizedBox(width: 110, child: Text(k, style: const TextStyle(color: Brand.muted))),
               Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
             ],
           ),
@@ -100,6 +131,10 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
   Widget build(BuildContext context) {
     final r = _r;
     final me = app.me!;
+    final draft = r?.status == 'draft';
+    final mine = r?.uploadedBy == me.userId;
+    final canDelete = r != null && (draft ? mine : me.isManager && r.status != 'approved');
+    final review = me.isManager && !draft;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -111,8 +146,10 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
           actions: [
             if (r != null &&
                 ((me.isManager && r.status != 'approved') ||
-                    (!me.isManager && r.uploadedBy == me.userId && (r.status == 'submitted' || r.status == 'pending_review'))))
+                    (!me.isManager && mine && const ['draft', 'submitted', 'pending_review'].contains(r.status))))
               IconButton(tooltip: 'Düzelt', onPressed: _busy ? null : _edit, icon: const Icon(Icons.edit_outlined)),
+            if (canDelete)
+              IconButton(tooltip: 'Sil', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline)),
           ],
         ),
         body: r == null
@@ -156,6 +193,15 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                         Expanded(child: Text('Aynı fiş numarası ve tutarla başka bir kayıt var (olası mükerrer).')),
                       ]),
                     ),
+                  if (draft)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Row(children: [
+                        Icon(Icons.shopping_basket_outlined, color: Brand.muted),
+                        SizedBox(width: 6),
+                        Expanded(child: Text('Sepette — “Onaya gönder” denene kadar yönetici görmez.')),
+                      ]),
+                    ),
                   if (r.rejectionReason != null) _row('Ret nedeni', r.rejectionReason),
                   const Divider(height: 28),
                   _row('Tür', r.typeLabel),
@@ -172,7 +218,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   _row('Ekleyen', r.uploaderName),
                   _row('Kayıt zamanı', fmtDateTime(r.createdAt)),
                   _row('Kaynak', r.source.toUpperCase()),
-                  if (me.isManager) ...[
+                  if (review) ...[
                     const SizedBox(height: 20),
                     if (r.status != 'approved')
                       FilledButton.icon(

@@ -81,7 +81,7 @@
       <div>İstasyon ve kullanıcı yönetimi</div>
     </div>
   </div>
-  <div class="cover-foot"><span>SCE INNOVATION · 0850 888 1 889 · sce@scegrup.com</span><span>Sürüm 1.2 · Aralık 2026</span></div>
+  <div class="cover-foot"><span>SCE INNOVATION · 0850 888 1 889 · sce@scegrup.com</span><span>Sürüm 1.3 · Aralık 2026</span></div>
 </section>
 
 <!-- İÇİNDEKİLER + GENEL BAKIŞ -->
@@ -161,8 +161,8 @@
     <li><b>Kullanıcıları ekleyin.</b> Panel → <span class="kbd light">Kullanıcılar</span> → <span class="kbd">Yeni kullanıcı</span>. Ad soyad, e-posta ve rol seçin, çalışacağı istasyon(lar)ı işaretleyin. <span class="kbd light">Üret</span> butonu güçlü bir geçici şifre oluşturur.</li>
     <li><b>Giriş bilgilerini iletin.</b> Kullanıcı formundaki <span class="kbd light">Bilgileri kopyala</span> ile e-posta, şifre ve uygulama indirme adresini tek mesajda kopyalayıp personele WhatsApp ile gönderin.</li>
   </ol>
-  <div class="box ok"><b>Hepsi bu kadar</b>Personel uygulamayı kurup giriş yaptığı anda fiş taramaya başlayabilir. Taranan fişler panelinize anında düşer.</div>
-  <div class="box warn"><b>Personel ayrılırsa</b>Kullanıcıyı silmeyin; <b>Kullanıcılar</b> ekranında <b>Pasif</b> yapın. Geçmiş fişleri raporlarda kalır ama kişi artık giriş yapamaz.</div>
+  <div class="box ok"><b>Hepsi bu kadar</b>Personel uygulamayı kurup giriş yaptığı anda fiş taramaya başlayabilir. Personel <b>Onaya gönder</b> dediği anda fişler panelinize düşer.</div>
+  <div class="box warn"><b>Personel ayrılırsa</b><b>Kullanıcılar</b> ekranında kişiyi <b>Pasif</b> yapabilir ya da çöp kutusu simgesiyle <b>silebilirsiniz</b>. Silinen kişinin eklediği fişler muhasebe kaydı olduğu için silinmez, raporlarda adıyla kalır. Şifresini unutan personele aynı ekrandaki <b>Şifre</b> butonuyla yeni şifre verin (mobil uygulamada: Yönetim → Kullanıcılar → kişiye dokunun).</div>
 </section>
 
 <!-- APK + GİRİŞ -->
@@ -200,9 +200,20 @@
     <li>Ana ekrandaki büyük <span class="kbd">FİŞ TARA</span> butonuna basın.</li>
     <li>Fişi düz bir zemine koyun, tamamı kadrajda olacak şekilde fotoğrafını çekin.</li>
     <li>Uygulama fişi okur ve alanları doldurur: <b>fiş tipi</b> (akaryakıt / gider), tarih-saat, işletme, fiş no, toplam tutar, KDV, ödeme şekli; akaryakıtta ayrıca <b>yakıt türü, litre, birim fiyat, plaka</b>.</li>
-    <li>Alanları kontrol edin, gerekirse düzeltin.</li>
-    <li><span class="kbd">Kaydı tamamla</span> ile bitirin ya da <span class="kbd">Kaydet ve sıradaki fişi tara</span> ile kamerayı hemen yeniden açıp art arda fiş tarayın.</li>
+    <li>Alanları kontrol edin, gerekirse düzeltin. En önemli alan olan <b>Genel toplam</b> ekranın en üstünde büyük yazılır.</li>
+    <li><span class="kbd">Sepete ekle · sıradaki fiş</span> ile kamera hemen yeniden açılır, art arda fiş tarayın. Son fişte <span class="kbd light">Sepete ekle ve bitir</span> deyin.</li>
+    <li><b>Toplama sepeti</b> açılır: taranan fiş sayısını ve <b>toplam tutarı</b> görürsünüz. Kontrol edip <span class="kbd">Onaya gönder</span> deyin.</li>
   </ol>
+  <h3>Toplama sepeti</h3>
+  <p>Taranan fişler önce sepette birikir. <b>Onaya gönder</b> denmeden yöneticiye gitmez, raporlara girmez.</p>
+  <table>
+    <tr><th style="width:32%">Ne yapmak istiyorsunuz?</th><th>Nasıl?</th></tr>
+    <tr><td>Toplamı görmek</td><td>Sepetin üstünde <b>Sepet toplamı</b> ve fiş sayısı yazar. Ana ekranda da yeşil sepet kartı görünür.</td></tr>
+    <tr><td>Bir fişi düzeltmek</td><td>Sepetteki fişe dokunun → sağ üstteki kalem simgesi.</td></tr>
+    <tr><td>Bir fişi çıkarmak</td><td>Fişi sola kaydırın (ya da fişi açıp çöp kutusu simgesi).</td></tr>
+    <tr><td>Fişler karıştı, baştan toplamak</td><td><span class="kbd light">Sıfırla</span> → sepetteki fişler silinir, toplam sıfırlanır. Aynı fişleri yeniden tarayabilirsiniz.</td></tr>
+    <tr><td>Yöneticiye iletmek</td><td><span class="kbd">Onaya gönder</span> → fişler yöneticinin onayına düşer.</td></tr>
+  </table>
   <h3>e-Arşiv QR kodu</h3>
   <p>Fişte veya faturada karekod varsa ekranın sağ üstündeki <b>QR</b> simgesine dokunup okutun. Bilgiler QR'dan doğrudan, hatasız gelir.</p>
   <h3>İyi bir fotoğraf için</h3>
@@ -212,10 +223,10 @@
     <tr><td>Fişi düzleştirin, telefonu fişe paralel tutun</td><td>Buruşuk, katlanmış ya da eğik çekim</td></tr>
     <tr><td>Uzun fişlerde tutar ve tarih bölümü net görünsün</td><td>Fişi parmakla kapatmak</td></tr>
   </table>
-  <div class="box ok"><b>İnternet yokken</b>Fişi yine tarayıp kaydedin. Fiş telefonda <b>gönderilmeyi bekleyen</b> olarak tutulur ve bağlantı gelince otomatik gönderilir. Bekleyen sayısını <b>Profil</b> ekranında görebilir, <b>Şimdi gönder</b> diyebilirsiniz.</div>
+  <div class="box ok"><b>İnternet yokken</b>Fişi yine tarayıp sepete ekleyin. Fiş telefonda saklanır ve bağlantı gelince otomatik yüklenir; sepette "yükleniyor" olarak görünür. Onaya göndermek için tüm fişlerin yüklenmiş olması gerekir.</div>
   <div class="box warn"><b>Mükerrer fiş koruması</b>Aynı fotoğraf ikinci kez yüklenemez. Aynı fiş numarası ve tutar başka bir fotoğrafla gelirse fiş <b>Kontrol bekliyor</b> durumuna düşer ve müdür inceler.</div>
   <h3>Arşiv</h3>
-  <p><b>Arşiv</b> sekmesinde gönderdiğiniz fişleri durumlarıyla birlikte görürsünüz. Fişe dokunup fotoğrafını ve detayını açabilirsiniz. Personel, fişi <b>onaylanmadan önce</b> düzeltebilir.</p>
+  <p><b>Arşiv</b> sekmesinde fişlerinizi durumlarıyla birlikte görürsünüz. Fişe dokunup fotoğrafını ve detayını açabilirsiniz. Personel, fişi <b>onaylanmadan önce</b> düzeltebilir; sepetteki fişini silebilir.</p>
 </section>
 
 <!-- DURUMLAR + PANEL -->
@@ -223,7 +234,8 @@
   <h2>7. Fiş durumları ve onay</h2>
   <table>
     <tr><th style="width:30%">Durum</th><th>Anlamı</th></tr>
-    <tr><td><span class="chip c-sub">Kaydedildi</span></td><td>Fiş merkeze ulaştı, incelenmeyi bekliyor.</td></tr>
+    <tr><td><span class="chip" style="background:#eef1f6;color:#55657c">Sepette</span></td><td>Personel taradı ama henüz <b>Onaya gönder</b> demedi. Yalnızca personel görür.</td></tr>
+    <tr><td><span class="chip c-sub">Onay bekliyor</span></td><td>Personel onaya gönderdi, yöneticinin incelemesini bekliyor.</td></tr>
     <tr><td><span class="chip c-pen">Kontrol bekliyor</span></td><td>Sistem olası bir mükerrerlik buldu. Müdürün bakması gerekir.</td></tr>
     <tr><td><span class="chip c-app">Onaylandı</span></td><td>Fiş kesinleşti. Değiştirmek için önce onayın geri alınması gerekir.</td></tr>
     <tr><td><span class="chip c-rej">Reddedildi</span></td><td>Fiş geçersiz sayıldı (ret nedeni yazılır). Raporlarda ayrıca görünür.</td></tr>

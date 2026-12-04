@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { audit, query, tx } from '@/lib/db';
 import { handle, HttpError, isUuid, oneOf, optStr, readJson } from '@/lib/http';
 import { requireAuth, requireRole, ROLES } from '@/lib/auth';
+import { purgeUser } from '@/lib/purge';
 
 export const runtime = 'nodejs';
 
@@ -56,4 +57,40 @@ export const PATCH = handle(async (req: Request, { params }: { params: Promise<{
     });
   });
   return Response.json({ ok: true });
+});
+
+/**
+ * Şirket yöneticisi: personeli sil.
+ * Personel başka bir şirkette de üyeyse yalnızca bu şirketten çıkarılır.
+ * Fiş yüklemişse fişler şirkette kalır (Ekleyen adı korunur), hesap kapatılır.
+ */
+export const DELETE = handle(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+  const ctx = await requireAuth(req);
+  requireRole(ctx, 'company_admin');
+  const { id } = await params;
+  if (!isUuid(id)) throw new HttpError(404, 'Kullanıcı bulunamadı');
+  if (id === ctx.userId) throw new HttpError(400, 'Kendi hesabınızı silemezsiniz');
+  const [m] = await query(
+    `select u.full_name, u.email, u.is_super_admin,
+            (select count(*)::int from memberships m2 where m2.user_id = u.id and m2.company_id <> $1) as other
+       from memberships m join users u on u.id = m.user_id
+      where m.company_id = $1 and m.user_id = $2`,
+    [ctx.companyId, id],
+  );
+  if (!m) throw new HttpError(404, 'Kullanıcı bulunamadı');
+  const result = await tx(async (q) => {
+    let r: 'deleted' | 'closed' | 'removed';
+    if (m.other > 0 || m.is_super_admin) {
+      await q.query(`delete from station_members where company_id = $1 and user_id = $2`, [ctx.companyId, id]);
+      await q.query(`delete from memberships where company_id = $1 and user_id = $2`, [ctx.companyId, id]);
+      r = 'removed';
+    } else {
+      r = await purgeUser(q, id);
+    }
+    await audit(q, ctx.companyId, ctx.userId, 'user.delete', 'user', null, {
+      user_id: id, email: m.email, full_name: m.full_name, result: r,
+    });
+    return r;
+  });
+  return Response.json({ ok: true, result });
 });

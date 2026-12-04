@@ -22,6 +22,11 @@ ThemeData buildTheme() {
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: Brand.bg,
+    visualDensity: VisualDensity.compact,
+    appBarTheme: const AppBarTheme(centerTitle: false, titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Brand.navy)),
+    navigationBarTheme: const NavigationBarThemeData(
+      labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+    ),
   );
 }
 
@@ -33,6 +38,8 @@ Color statusColor(String status) {
       return Brand.orange;
     case 'rejected':
       return Brand.red;
+    case 'draft':
+      return Brand.muted;
     default:
       return Brand.turquoise;
   }

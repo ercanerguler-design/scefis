@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { audit, query, tx } from '@/lib/db';
 import { handle, HttpError, isUuid, readJson } from '@/lib/http';
 import { requireAuth, requireSuperAdmin } from '@/lib/auth';
+import { purgeUser } from '@/lib/purge';
 
 export const runtime = 'nodejs';
 
@@ -43,4 +44,27 @@ export const PATCH = handle(async (req: Request, { params }: { params: Promise<{
     });
   });
   return Response.json({ ok: true });
+});
+
+/** Süper admin: üyeyi sil (fişi varsa hesap kapatılır, fişler şirkette kalır) */
+export const DELETE = handle(async (req: Request, { params }: { params: Promise<{ id: string }> }) => {
+  const ctx = await requireAuth(req);
+  requireSuperAdmin(ctx);
+  const { id } = await params;
+  if (!isUuid(id)) throw new HttpError(404, 'Üye bulunamadı');
+  if (id === ctx.userId) throw new HttpError(400, 'Kendi hesabınızı silemezsiniz');
+  const [u] = await query(
+    `select u.id, u.email, u.full_name, m.company_id from users u left join memberships m on m.user_id = u.id
+      where u.id = $1 and u.deleted_at is null limit 1`,
+    [id],
+  );
+  if (!u) throw new HttpError(404, 'Üye bulunamadı');
+  const result = await tx(async (q) => {
+    const r = await purgeUser(q, id);
+    await audit(q, ctx.companyId, ctx.userId, 'admin.user_delete', 'user', null, {
+      user_id: id, email: u.email, full_name: u.full_name, company_id: u.company_id, result: r,
+    });
+    return r;
+  });
+  return Response.json({ ok: true, result });
 });

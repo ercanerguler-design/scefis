@@ -3,11 +3,14 @@ import { isManager, type Ctx } from './auth';
 import { HttpError, dayEnd, dayStart, isUuid } from './http';
 
 export const RECEIPT_TYPES = ['fuel', 'expense', 'other'] as const;
-export const RECEIPT_STATUSES = ['submitted', 'pending_review', 'approved', 'rejected'] as const;
+export const RECEIPT_STATUSES = ['draft', 'submitted', 'pending_review', 'approved', 'rejected'] as const;
+/** Yöneticinin verebileceği durumlar (taslak yalnızca personelin sepetindedir) */
+export const REVIEW_STATUSES = ['submitted', 'pending_review', 'approved', 'rejected'] as const;
 
 export const TYPE_LABELS: Record<string, string> = { fuel: 'Akaryakıt', expense: 'Gider', other: 'Diğer' };
 export const STATUS_LABELS: Record<string, string> = {
-  submitted: 'Kaydedildi',
+  draft: 'Sepette (onaya gönderilmedi)',
+  submitted: 'Onay bekliyor',
   pending_review: 'Kontrol bekliyor',
   approved: 'Onaylandı',
   rejected: 'Reddedildi',
@@ -40,6 +43,7 @@ export function receiptDto(r: Row) {
     possible_duplicate_of: r.possible_duplicate_of,
     rejection_reason: r.rejection_reason,
     approved_at: r.approved_at,
+    submitted_at: r.submitted_at ?? null,
     created_at: r.created_at,
     updated_at: r.updated_at,
     ...(r.ocr_text !== undefined ? { ocr_text: r.ocr_text, qr_payload: r.qr_payload } : {}),
@@ -70,6 +74,8 @@ export function receiptScope(ctx: Ctx, f: ReceiptFilters, params: unknown[]): st
 
   if (ctx.role !== 'company_admin') where.push(`r.station_id = any(${p(ctx.stationIds)}::uuid[])`);
   if (!isManager(ctx.role) || f.mine) where.push(`r.uploaded_by = ${p(ctx.userId)}`);
+  // Sepetteki (taslak) fişleri yalnızca yükleyen görür; yöneticiye "Onaya gönder" ile düşer
+  else where.push(`(r.status <> 'draft' or r.uploaded_by = ${p(ctx.userId)})`);
 
   if (f.station_ids?.length) {
     if (!f.station_ids.every(isUuid)) throw new HttpError(400, 'İstasyon filtresi geçersiz');
@@ -86,7 +92,7 @@ export const RECEIPT_SELECT = `
   select r.id, r.station_id, r.uploaded_by, r.receipt_type, r.status, r.source, r.receipt_number,
          r.vendor_name, r.vendor_tax_number, r.vehicle_plate, r.fuel_type, r.fuel_liters, r.unit_price,
          r.receipt_date, r.tax_amount, r.total_amount, r.currency, r.ocr_confidence,
-         r.possible_duplicate_of, r.rejection_reason, r.approved_at, r.created_at, r.updated_at,
+         r.possible_duplicate_of, r.rejection_reason, r.approved_at, r.submitted_at, r.created_at, r.updated_at,
          s.name as station_name, u.full_name as uploader_name
     from receipts r
     join stations s on s.id = r.station_id

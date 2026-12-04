@@ -1,7 +1,8 @@
 import { audit, query, tx, type Row } from '@/lib/db';
 import { handle, HttpError, isUuid, oneOf, optDate, optNum, optStr, readJson } from '@/lib/http';
 import { isManager, requireAuth, type Ctx } from '@/lib/auth';
-import { receiptDto, receiptScope, RECEIPT_SELECT, RECEIPT_STATUSES, RECEIPT_TYPES } from '@/lib/receipts';
+import { receiptDto, receiptScope, RECEIPT_SELECT, REVIEW_STATUSES, RECEIPT_TYPES } from '@/lib/receipts';
+import { unlinkDuplicates } from '@/lib/purge';
 
 export const runtime = 'nodejs';
 
@@ -65,13 +66,14 @@ export const PATCH = handle(async (req: Request, { params }: P) => {
   let newStatus: string | undefined;
   if (b.status !== undefined) {
     if (!manager) throw new HttpError(403, 'Fiş durumunu yalnızca yöneticiler değiştirebilir');
-    newStatus = oneOf(b.status, RECEIPT_STATUSES, 'Durum');
+    newStatus = oneOf(b.status, REVIEW_STATUSES, 'Durum');
+    if (current.status === 'draft') throw new HttpError(409, 'Bu fiş henüz onaya gönderilmedi (personelin sepetinde)');
   }
 
   const hasFieldChanges = Object.keys(changes).length > 0;
   if (hasFieldChanges) {
     if (!manager && current.uploaded_by !== ctx.userId) throw new HttpError(403, 'Yalnızca kendi fişinizi düzeltebilirsiniz');
-    if (!manager && !['submitted', 'pending_review'].includes(current.status)) {
+    if (!manager && !['draft', 'submitted', 'pending_review'].includes(current.status)) {
       throw new HttpError(409, 'Onaylanmış veya reddedilmiş fiş düzeltilemez');
     }
     if (current.status === 'approved' && (newStatus ?? 'approved') === 'approved') {
@@ -115,4 +117,31 @@ export const PATCH = handle(async (req: Request, { params }: P) => {
   });
 
   return Response.json({ receipt: receiptDto(await findVisible(ctx, id)) });
+});
+
+/**
+ * Fiş silme.
+ * - Personel: yalnızca kendi sepetindeki (onaya gönderilmemiş) fişi silebilir.
+ * - Yönetici: görebildiği, onaylanmamış fişleri silebilir (onaylı fiş önce geri alınmalı).
+ */
+export const DELETE = handle(async (req: Request, { params }: P) => {
+  const ctx = await requireAuth(req);
+  const { id } = await params;
+  const current = await findVisible(ctx, id);
+  const own = current.uploaded_by === ctx.userId;
+  if (current.status === 'draft') {
+    if (!own) throw new HttpError(403, 'Bu fiş başka bir personelin sepetinde');
+  } else {
+    if (!isManager(ctx.role)) throw new HttpError(403, 'Onaya gönderilmiş fişi yalnızca yönetici silebilir');
+    if (current.status === 'approved') throw new HttpError(409, 'Onaylı fiş silinemez; önce onayı geri alın');
+  }
+  await tx(async (q) => {
+    await unlinkDuplicates(q, [id]);
+    await q.query(`delete from receipts where id = $1`, [id]);
+    await audit(q, ctx.companyId, ctx.userId, 'receipt.delete', 'receipt', null, {
+      receipt_id: id, status: current.status, total: current.total_amount, receipt_number: current.receipt_number,
+      uploaded_by: current.uploaded_by,
+    });
+  });
+  return Response.json({ ok: true });
 });

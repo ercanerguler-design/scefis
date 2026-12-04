@@ -20,7 +20,7 @@ export const GET = handle(async (req: Request) => {
   const params: unknown[] = [];
   const scope = receiptScope(ctx, filters, params);
   const rows = await query(
-    `${RECEIPT_SELECT} where ${scope}
+    `${RECEIPT_SELECT} where ${scope}${filters.status ? '' : ` and r.status <> 'draft'`}
      order by coalesce(r.receipt_date, r.created_at), r.created_at
      limit ${MAX_ROWS + 1}`,
     params,

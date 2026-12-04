@@ -5,7 +5,7 @@ import { Icon } from '@/components/Icon';
 import { Modal } from '@/components/Modal';
 import { usePanel } from '@/components/PanelContext';
 import { ago, api, dt, num } from '@/lib/client';
-import { genPassword } from '@/components/AdminShared';
+import { ConfirmDeleteModal, genPassword } from '@/components/AdminShared';
 
 interface Company {
   id: string; name: string; phone: string | null; city: string | null; sector: string | null; notes: string | null; is_active: boolean;
@@ -27,6 +27,7 @@ export default function SuperAdminPage() {
   const [planFilter, setPlanFilter] = useState('');
   const [edit, setEdit] = useState<{ c: Company; plan: string; expires: string; notes: string; is_active: boolean; pay: string } | null>(null);
   const [nc, setNc] = useState<NewCo | null>(null);
+  const [del, setDel] = useState<Company | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -72,6 +73,21 @@ export default function SuperAdminPage() {
       }
       toast(`${edit.c.name}: paket güncellendi`);
       setEdit(null);
+      load();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeCompany() {
+    if (!del) return;
+    setBusy(true);
+    try {
+      const r = await api<{ receipts: number; users: number }>(`/api/admin/companies/${del.id}`, { method: 'DELETE', body: { confirm: del.name } });
+      toast(`${del.name} silindi · ${r.users} kullanıcı, ${r.receipts} fiş kaldırıldı`);
+      setDel(null);
       load();
     } catch (e) {
       toast((e as Error).message, true);
@@ -160,7 +176,10 @@ export default function SuperAdminPage() {
                       onClick={() => setEdit({ c, plan: c.plan, expires: c.plan_expires_at ? new Date(c.plan_expires_at).toISOString().slice(0, 10) : '', notes: c.notes ?? '', is_active: c.is_active, pay: '' })}
                     >
                       Paket
-                    </button>
+                    </button>{' '}
+                    {c.id !== me.company.id && (
+                      <button className="btn btn-danger btn-sm" title="Şirketi sil" onClick={() => setDel(c)}><Icon name="trash" size={14} /></button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -213,6 +232,19 @@ export default function SuperAdminPage() {
             Hesap aktif (pasif şirketin kullanıcıları giriş yapamaz)
           </label>
         </Modal>
+      )}
+
+      {del && (
+        <ConfirmDeleteModal title="Şirketi sil" busy={busy} confirmText={del.name} onCancel={() => setDel(null)} onConfirm={removeCompany}>
+          <p style={{ margin: '0 0 8px' }}><b>{del.name}</b>{del.admin_email ? <><br /><span className="muted">{del.admin_name} · {del.admin_email}</span></> : null}</p>
+          <p style={{ margin: 0 }}>Şirketle birlikte şunlar kalıcı olarak silinir:</p>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+            <li>{num(del.receipt_count)} fiş ve fotoğrafları</li>
+            <li>{num(del.station_count)} istasyon / şube</li>
+            <li>{num(del.user_count)} kullanıcı (başka şirkette üyeliği olmayanlar)</li>
+          </ul>
+          <p className="muted" style={{ margin: '8px 0 0' }}>Gelir ve gider defterindeki ödeme kayıtları korunur. Geçici olarak durdurmak isterseniz silmek yerine Paket penceresinden pasifleştirin.</p>
+        </ConfirmDeleteModal>
       )}
 
       {nc && (

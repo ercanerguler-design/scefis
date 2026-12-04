@@ -5,6 +5,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'batch_screen.dart';
 import 'receipt_detail_screen.dart';
 import 'scan_flow.dart';
 
@@ -20,6 +21,8 @@ class DashboardScreen extends StatefulWidget {
 class DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _today;
   int _pendingReview = 0;
+  int _batchCount = 0;
+  double _batchTotal = 0;
   List<Receipt> _recent = [];
   String? _error;
   bool _loading = true;
@@ -39,6 +42,9 @@ class DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         _today = d['today'] as Map<String, dynamic>;
         _pendingReview = (d['pending_review'] as num).toInt();
+        final b = d['batch'] as Map<String, dynamic>?;
+        _batchCount = (b?['count'] as num?)?.toInt() ?? 0;
+        _batchTotal = (b?['total'] as num?)?.toDouble() ?? 0;
         _recent = (d['recent'] as List).map((e) => Receipt.fromJson(e as Map<String, dynamic>)).toList();
         _error = null;
       });
@@ -56,7 +62,11 @@ class DashboardScreenState extends State<DashboardScreen> {
       listenable: Listenable.merge([app, app.queue]),
       builder: (context, _) {
         final station = app.station;
-        final queued = app.queue.countFor(me.userId);
+        final localDrafts = app.queue.draftsFor(me.userId);
+        final queued = app.queue.countFor(me.userId) - localDrafts.length;
+        final batchCount = _batchCount + localDrafts.length;
+        final batchTotal = _batchTotal +
+            localDrafts.fold<double>(0, (t, e) => t + ((e.payload['total_amount'] as num?)?.toDouble() ?? 0));
         return RefreshIndicator(
           onRefresh: reload,
           child: ListView(
@@ -88,6 +98,15 @@ class DashboardScreenState extends State<DashboardScreen> {
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : TextButton(onPressed: reload, child: const Text('Gönder')),
                         ),
+                      ),
+                    if (batchCount > 0)
+                      _BatchCard(
+                        count: batchCount,
+                        total: batchTotal,
+                        onTap: () async {
+                          await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const BatchScreen()));
+                          reload();
+                        },
                       ),
                     _TodayCard(today: _today, loading: _loading && _today == null),
                     if (me.isManager && _pendingReview > 0)
@@ -220,7 +239,7 @@ class _TodayCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('BUGÜN TOPLANAN FİŞLER',
+            const Text('BUGÜN ONAYA GÖNDERİLEN FİŞLER',
                 style: TextStyle(fontSize: 12, letterSpacing: 0.8, color: Brand.muted, fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             loading
@@ -230,9 +249,12 @@ class _TodayCard extends StatelessWidget {
                     children: [
                       Text('${n('total_count')}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w800, color: Brand.navy)),
                       const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(fmtMoney(total), style: const TextStyle(fontSize: 16, color: Brand.muted)),
+                      Flexible(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(fmtMoney(total),
+                              style: const TextStyle(fontSize: 16, color: Brand.muted), overflow: TextOverflow.ellipsis),
+                        ),
                       ),
                     ],
                   ),
@@ -265,8 +287,7 @@ class _Mini extends StatelessWidget {
           children: [
             Icon(icon, color: Brand.turquoise),
             const SizedBox(width: 8),
-            Text(label, style: const TextStyle(color: Brand.muted)),
-            const Spacer(),
+            Expanded(child: Text(label, style: const TextStyle(color: Brand.muted), overflow: TextOverflow.ellipsis)),
             Text('$value', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
           ],
         ),
@@ -293,6 +314,54 @@ class _ScanButton extends StatelessWidget {
               SizedBox(height: 8),
               Text('FİŞ TARA', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Brand.navy)),
               Text('Kamerayı aç ve fişi okut', style: TextStyle(color: Brand.navy)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sepette bekleyen (onaya gönderilmemiş) fişler
+class _BatchCard extends StatelessWidget {
+  final int count;
+  final double total;
+  final VoidCallback onTap;
+  const _BatchCard({required this.count, required this.total, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: const Color(0xFFE8F7EF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFBFE7CF)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              const CircleAvatar(
+                backgroundColor: Brand.green,
+                child: Icon(Icons.shopping_basket_outlined, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Sepette $count fiş · ${fmtMoney(total)}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Brand.navy)),
+                    const Text('Henüz onaya gönderilmedi. Kontrol edip gönderin.',
+                        style: TextStyle(color: Brand.muted, fontSize: 13)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right, color: Brand.green),
             ],
           ),
         ),

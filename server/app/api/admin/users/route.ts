@@ -10,10 +10,10 @@ export const GET = handle(async (req: Request) => {
   requireSuperAdmin(ctx);
   const q = new URL(req.url).searchParams.get('q')?.trim();
   const params: unknown[] = [];
-  let where = '';
+  let where = 'where u.deleted_at is null';
   if (q) {
     params.push(`%${q}%`);
-    where = `where u.full_name ilike $1 or u.email ilike $1 or c.name ilike $1 or u.phone ilike $1`;
+    where += ` and (u.full_name ilike $1 or u.email ilike $1 or c.name ilike $1 or u.phone ilike $1)`;
   }
   const rows = await query(
     `select u.id, u.full_name, u.email, u.phone, u.is_active, u.is_super_admin, u.last_login_at, u.created_at,

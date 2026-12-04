@@ -158,6 +158,53 @@ const wb2 = new ExcelJS.Workbook();
 await wb2.xlsx.load(empDl.data);
 ok(wb2.getWorksheet('Tüm Fişler').rowCount === 1 + 2 + 1, 'personelin raporunda yalnızca kendi fişleri var');
 
+// --- Toplama sepeti: taslak → onaya gönder / sıfırla ---
+const draftBody = (total) => ({
+  station_id: st1, idempotency_key: randomUUID(), receipt_type: 'expense', source: 'ocr', draft: true,
+  receipt_number: `S${run}${total}`, vendor_name: 'Sepet Market', total_amount: total, tax_amount: 1,
+  receipt_date: '2026-12-04T10:00:00+03:00', image_base64: fakeJpeg(),
+});
+const dImg = fakeJpeg();
+const d1 = await api('/api/receipts', { token: empTok, method: 'POST', body: { ...draftBody(100.5), image_base64: dImg } });
+const d2 = await api('/api/receipts', { token: empTok, method: 'POST', body: draftBody(200.25) });
+ok(d1.status === 201 && d1.data.receipt.status === 'draft' && d2.data.receipt.status === 'draft', 'fişler sepete (taslak) düştü');
+let bt = await api('/api/receipts/batch', { token: empTok });
+ok(bt.data.count === 2 && bt.data.total === 300.75, `sepet toplamı ${bt.data.total}`);
+ok((await api('/api/stats', { token: empTok })).data.batch.count === 2, 'ana ekranda sepet özeti');
+ok(!(await api('/api/receipts', { token: mgrTok })).data.receipts.some((r) => r.id === d1.data.receipt.id), 'yönetici sepetteki fişi görmez');
+ok((await api(`/api/receipts/${d1.data.receipt.id}`, { token: admin })).status === 404, 'şirket yöneticisi de sepeti göremez');
+ok((await api(`/api/receipts/${d1.data.receipt.id}`, { token: empTok, method: 'PATCH', body: { total_amount: 101.5 } })).data.receipt.total_amount === 101.5, 'personel sepetteki fişi düzeltir');
+// karıştırdı: sıfırla
+const rs = await api('/api/receipts/batch', { token: empTok, method: 'DELETE' });
+ok(rs.status === 200 && rs.data.deleted === 2 && rs.data.total === 301.75, 'sepet sıfırlandı (2 fiş silindi)');
+ok((await api('/api/receipts/batch', { token: empTok })).data.count === 0, 'sıfırlama sonrası toplam 0');
+// aynı fotoğraflar yeniden taranabilir
+const d3 = await api('/api/receipts', { token: empTok, method: 'POST', body: { ...draftBody(50), image_base64: dImg } });
+const d4 = await api('/api/receipts', { token: empTok, method: 'POST', body: draftBody(75) });
+const d5 = await api('/api/receipts', { token: empTok, method: 'POST', body: draftBody(25) });
+ok(d3.status === 201 && d4.status === 201 && d5.status === 201, 'sıfırlanan fiş aynı fotoğrafla yeniden taranabilir');
+ok((await api(`/api/receipts/${d5.data.receipt.id}`, { token: empTok, method: 'DELETE' })).status === 200, 'sepetten tek fiş çıkarıldı');
+ok((await api(`/api/receipts/${d4.data.receipt.id}`, { token: mgrTok, method: 'PATCH', body: { status: 'approved' } })).status === 404, 'yönetici sepetteki fişi onaylayamaz');
+ok((await api('/api/receipts/batch', { token: mgrTok, method: 'POST' })).status === 400, 'boş sepet onaya gönderilemez');
+const sub = await api('/api/receipts/batch', { token: empTok, method: 'POST' });
+ok(sub.status === 200 && sub.data.count === 2 && sub.data.total === 125, `onaya gönderildi: ${sub.data.count} fiş, ${sub.data.total} ₺`);
+const afterSub = await api(`/api/receipts/${d4.data.receipt.id}`, { token: mgrTok });
+ok(afterSub.status === 200 && afterSub.data.receipt.status === 'submitted' && afterSub.data.receipt.submitted_at, 'yönetici gönderilen fişleri görür');
+ok((await api(`/api/receipts/${d4.data.receipt.id}`, { token: empTok, method: 'DELETE' })).status === 403, 'personel gönderilmiş fişi silemez');
+ok((await api(`/api/receipts/${d3.data.receipt.id}`, { token: mgrTok, method: 'DELETE' })).status === 200, 'yönetici onaylanmamış fişi siler');
+ok((await api(`/api/receipts/${r1.data.receipt.id}`, { token: admin, method: 'DELETE' })).status === 409, 'onaylı fiş silinemez');
+
+// --- Yönetici: personel şifresi ve silme ---
+const tmp = await api('/api/users', { token: admin, method: 'POST', body: { full_name: 'Silinecek Personel', email: `sil.${run}@test.com`, password: 'sifre123', role: 'employee', station_ids: [st1] } });
+ok((await api(`/api/users/${tmp.data.user.id}`, { token: admin, method: 'PATCH', body: { password: 'yonetici99' } })).status === 200, 'yönetici personelin şifresini değiştirir');
+ok((await api('/api/auth/login', { method: 'POST', body: { email: `sil.${run}@test.com`, password: 'yonetici99' } })).status === 200, 'personel yeni şifreyle girer');
+ok((await api(`/api/users/${tmp.data.user.id}`, { token: mgrTok, method: 'DELETE' })).status === 403, 'istasyon müdürü kullanıcı silemez');
+ok((await api(`/api/users/${login.data.me.user.id}`, { token: admin, method: 'DELETE' })).status === 400, 'yönetici kendini silemez');
+const delTmp = await api(`/api/users/${tmp.data.user.id}`, { token: admin, method: 'DELETE' });
+ok(delTmp.status === 200 && delTmp.data.result === 'deleted', 'fişi olmayan personel tamamen silindi');
+ok((await api('/api/auth/login', { method: 'POST', body: { email: `sil.${run}@test.com`, password: 'yonetici99' } })).status === 401, 'silinen personel giremez');
+ok(!(await api('/api/users', { token: admin })).data.users.some((u) => u.id === tmp.data.user.id), 'silinen personel listede yok');
+
 // --- Şifre işlemleri ---
 ok((await api('/api/me/password', { token: empTok, method: 'POST', body: { current_password: 'yanlis', new_password: 'yenisifre123' } })).status === 400, 'yanlış mevcut şifre reddedilir');
 ok((await api('/api/me/password', { token: empTok, method: 'POST', body: { current_password: 'sifre123', new_password: 'yenisifre123' } })).status === 200, 'personel kendi şifresini değiştirir');
@@ -251,6 +298,28 @@ if (login.data.me.is_super_admin) {
   ok(fin.data.monthly[11].income >= 1990 && fin.data.monthly[11].expense >= 250.5, 'aylık özet doğru');
   ok(fin.data.mrr >= 1990 + 499, `MRR: ${fin.data.mrr}`);
   ok((await api(`/api/admin/finance/${exp.data.id}`, { token: admin, method: 'DELETE' })).status === 200, 'gider silindi');
+
+  // --- Silme ---
+  const delEmp = await api(`/api/admin/users/${u.id}`, { token: admin, method: 'DELETE' });
+  ok(delEmp.status === 200 && delEmp.data.result === 'closed', 'fişi olan üye silindi (hesap kapatıldı)');
+  ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'admindenyeni1' } })).status === 401, 'silinen üye giremez');
+  ok(!(await api(`/api/admin/users?q=${encodeURIComponent(empEmail)}`, { token: admin })).data.users.length, 'silinen üye listede yok');
+  const kept = await api(`/api/receipts/${r1.data.receipt.id}`, { token: admin });
+  ok(kept.status === 200 && kept.data.receipt.uploader_name === 'Test Personel', 'silinen üyenin fişleri adıyla korunur');
+  const reuse = await api('/api/users', { token: admin, method: 'POST', body: { full_name: 'Yeni Personel', email: empEmail, password: 'sifre123', role: 'employee', station_ids: [st1] } });
+  ok(reuse.status === 201, 'silinen üyenin e-postası yeniden kullanılabilir');
+  ok((await api(`/api/admin/users/${login.data.me.user.id}`, { token: admin, method: 'DELETE' })).status === 400, 'süper admin kendini silemez');
+  ok((await api(`/api/admin/companies/${login.data.me.company.id}`, { token: admin, method: 'DELETE', body: { confirm: login.data.me.company.name } })).status === 400, 'kendi şirketi silinemez');
+  ok((await api(`/api/admin/companies/${regCo.id}`, { token: admin, method: 'DELETE', body: { confirm: 'yanlış ad' } })).status === 400, 'şirket adı yazılmadan silinmez');
+  ok((await api(`/api/admin/companies/${regCo.id}`, { token: regTok, method: 'DELETE', body: { confirm: `Kayıt ${run}` } })).status === 403, 'müşteri şirket silemez');
+  const regSt = (await api('/api/stations', { token: regTok })).data.stations[0].id;
+  await api('/api/receipts', { token: regTok, method: 'POST', body: { station_id: regSt, idempotency_key: randomUUID(), receipt_type: 'expense', total_amount: 10, image_base64: fakeJpeg() } });
+  const delCo = await api(`/api/admin/companies/${regCo.id}`, { token: admin, method: 'DELETE', body: { confirm: `kayıt ${run}` } });
+  ok(delCo.status === 200 && delCo.data.receipts === 1 && delCo.data.users === 1, `şirket tüm verisiyle silindi (${delCo.data.users} kullanıcı, ${delCo.data.receipts} fiş)`);
+  ok((await api('/api/auth/login', { method: 'POST', body: { email: regEmail, password: 'kayit1234' } })).status === 401, 'silinen şirketin yöneticisi giremez');
+  ok(!(await api('/api/admin/companies', { token: admin })).data.companies.some((c) => c.id === regCo.id), 'şirket listeden kalktı');
+  const fin2 = await api('/api/admin/finance?year=2026', { token: admin });
+  ok(fin2.data.monthly[11].income >= 1990, 'silinen şirketin ödemesi gelir defterinde korunur');
 } else {
   console.log('(süper admin testleri atlandı: ADMIN süper yönetici değil)');
 }

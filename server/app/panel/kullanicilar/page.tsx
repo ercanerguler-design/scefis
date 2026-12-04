@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Modal } from '@/components/Modal';
+import { ConfirmDeleteModal, ResetPasswordModal } from '@/components/AdminShared';
 import { usePanel } from '@/components/PanelContext';
 import { ago, api, num, ROLE_LABELS } from '@/lib/client';
 
@@ -17,6 +18,8 @@ export default function UsersPage() {
   const [items, setItems] = useState<User[] | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pwUser, setPwUser] = useState<User | null>(null);
+  const [delUser, setDelUser] = useState<User | null>(null);
 
   const load = useCallback(() => {
     api<{ users: User[] }>('/api/users').then((d) => setItems(d.users)).catch((e) => toast(e.message, true));
@@ -64,6 +67,23 @@ export default function UsersPage() {
     }
   }
 
+  async function remove() {
+    if (!delUser) return;
+    setBusy(true);
+    try {
+      const r = await api<{ result: string }>(`/api/users/${delUser.id}`, { method: 'DELETE' });
+      toast(r.result === 'closed'
+        ? `${delUser.full_name} silindi. Eklediği fişler şirket kayıtlarında korunuyor.`
+        : `${delUser.full_name} silindi`);
+      setDelUser(null);
+      load();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const copyInfo = () => {
     if (!form) return;
     const text = `SCE FİŞ giriş bilgileriniz\nUygulama: ${location.origin}/#indir\nE-posta: ${form.email}\nŞifre: ${form.password}`;
@@ -107,8 +127,12 @@ export default function UsersPage() {
                     >
                       Düzenle
                     </button>{' '}
+                    <button className="btn btn-ghost btn-sm" title="Şifresini değiştir" onClick={() => setPwUser(u)}><Icon name="key" size={14} /> Şifre</button>{' '}
                     {u.id !== me.user.id && (
-                      <button className={`btn btn-sm ${u.is_active ? 'btn-danger' : 'btn-ghost'}`} onClick={() => toggle(u)}>{u.is_active ? 'Pasifleştir' : 'Aktifleştir'}</button>
+                      <>
+                        <button className="btn btn-ghost btn-sm" onClick={() => toggle(u)}>{u.is_active ? 'Pasifleştir' : 'Aktifleştir'}</button>{' '}
+                        <button className="btn btn-danger btn-sm" title="Kullanıcıyı sil" onClick={() => setDelUser(u)}><Icon name="trash" size={14} /></button>
+                      </>
                     )}
                   </td>
                 </tr>
@@ -118,6 +142,21 @@ export default function UsersPage() {
           {!items && <div className="empty">Yükleniyor…</div>}
         </div>
       </div>
+
+      {pwUser && (
+        <ResetPasswordModal member={pwUser} endpoint={`/api/users/${pwUser.id}`} onClose={() => setPwUser(null)} onDone={load} />
+      )}
+
+      {delUser && (
+        <ConfirmDeleteModal title="Kullanıcıyı sil" busy={busy} onCancel={() => setDelUser(null)} onConfirm={remove}>
+          <p style={{ margin: '0 0 8px' }}><b>{delUser.full_name}</b><br /><span className="muted">{delUser.email}</span></p>
+          <p className="muted" style={{ margin: 0 }}>
+            {delUser.receipt_count > 0
+              ? `Hesap kapatılır ve giriş yapamaz. Eklediği ${delUser.receipt_count} fiş şirket kayıtlarında kalır (muhasebe için silinmez). Sepetinde onaya gönderilmemiş fiş varsa onlar da korunur.`
+              : 'Hesap tamamen silinir.'}
+          </p>
+        </ConfirmDeleteModal>
+      )}
 
       {form && (
         <Modal
