@@ -53,6 +53,20 @@ String normalizeTr(String s) {
   return b.toString();
 }
 
+/// OCR'ın rakam bölgelerinde yaptığı tipik karıştırmaları düzeltir (normalizeTr sonrası, büyük harf metin).
+///  "1.25O,00" → "1.250,00", "2.486, 00" → "2.486,00", "1I5" → "115"
+String fixOcrDigits(String l) {
+  var s = l;
+  // rakam/ayraçtan sonra gelen O ya da ayraçtan önce gelen O → 0
+  s = s.replaceAllMapped(RegExp(r'(?<=[\d][.,]?)O|O(?=[.,]\d)'), (_) => '0');
+  // iki rakam arasındaki I / L → 1
+  s = s.replaceAllMapped(RegExp(r'(?<=\d)[IL](?=\d)'), (_) => '1');
+  // ondalık ayraçtan sonra kaçan boşluk: "2.486, 00" / "2.486 ,00"
+  s = s.replaceAllMapped(RegExp(r'(\d)\s*([.,])\s+(\d{2})(?!\d)'), (m) => '${m[1]}${m[2]}${m[3]}');
+  s = s.replaceAllMapped(RegExp(r'(\d)\s+([.,])(\d{2})(?!\d)'), (m) => '${m[1]}${m[2]}${m[3]}');
+  return s;
+}
+
 final _amountRe = RegExp(r'(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2})(?!\d)');
 
 double? _lastAmount(String line) {
@@ -78,7 +92,7 @@ final _skipVendor = RegExp(
 ParsedReceipt parseReceiptText(String text) {
   final p = ParsedReceipt()..ocrText = text;
   final raw = text.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
-  final lines = raw.map(normalizeTr).toList();
+  final lines = raw.map((l) => fixOcrDigits(normalizeTr(l))).toList();
   final all = lines.join('\n');
 
   // --- Firma adı: üst satırlardan ilk anlamlı metin ---
@@ -96,17 +110,19 @@ ParsedReceipt parseReceiptText(String text) {
   p.vendorTaxNumber = vkn?.group(1);
 
   // --- Fiş numarası ---
-  final no = RegExp(r'(?:FIS|BELGE|FATURA)\s*(?:NO|NUMARASI|#)\.?\s*[:.]?\s*([A-Z]{0,4}\d[\dA-Z]{0,19})').firstMatch(all);
+  final no = RegExp(r'(?:F[I1L]S|BELGE|FATURA)\s*(?:NO|N0|NUMARASI|#)\.?\s*[:.]?\s*([A-Z]{0,4}\d[\dA-Z]{0,19})').firstMatch(all);
   p.receiptNumber = no?.group(1);
 
   // --- Tarih ve saat ---
-  final dateRe = RegExp(r'(\d{2})[./-](\d{2})[./-](\d{4})');
+  final dateRe = RegExp(r'(?<![\d,])(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?![\d,])');
   final timeRe = RegExp(r'(?<!\d)([01]\d|2[0-3])[:.]([0-5]\d)(?![\d,])');
   int? dateLine;
   for (var i = 0; i < lines.length; i++) {
     for (final m in dateRe.allMatches(lines[i])) {
-      final d = parseTrDateTime('${m.group(1)}.${m.group(2)}.${m.group(3)}');
-      if (d != null && d.year >= 2000 && d.year <= 2100) {
+      final y = m.group(3)!.length == 2 ? '20${m.group(3)}' : m.group(3)!;
+      final d = parseTrDateTime('${m.group(1)}.${m.group(2)}.$y');
+      // Gelecekteki tarih kabul edilmez (ör. "12.05.45" saatini tarih sanmamak için)
+      if (d != null && d.year >= 2000 && !d.isAfter(DateTime.now().add(const Duration(days: 2)))) {
         p.date = d;
         dateLine = i;
         break;
@@ -139,14 +155,22 @@ ParsedReceipt parseReceiptText(String text) {
   // --- Genel toplam ---
   bool plainTotal(String l) =>
       RegExp(r'\bTOPLAM\b').hasMatch(l) && !l.contains('KDV') && !l.contains('ARA') && !l.contains('INDIRIM');
-  p.total = _amountNear(lines, (l) => RegExp(r'GENEL\s*TOPLAM').hasMatch(l)) ??
-      _amountNear(lines, (l) => l.contains('ODENECEK')) ??
-      _amountNear(lines, plainTotal, fromEnd: true) ??
-      _amountNear(lines, (l) => RegExp(r'\bTUTAR\b').hasMatch(l) && !l.contains('KDV'), fromEnd: true);
-
   // --- KDV ---
   p.tax = _amountNear(lines, (l) => RegExp(r'TOP\.?\s*KDV|TOPLAM\s*KDV|KDV\s*TOPLAM|HESAPLANAN\s*KDV').hasMatch(l)) ??
       _amountNear(lines, (l) => RegExp(r'^\W*KDV\b').hasMatch(l));
+
+  // Aday toplamlar öncelik sırasıyla. KDV en fazla %20 olduğundan toplam ≥ 5 × KDV olmalı;
+  // tutmayan aday (ör. satır karışıp KDV'yi toplam sanmak) atlanır.
+  final candidates = <double?>[
+    _amountNear(lines, (l) => RegExp(r'GENEL\s*TOPLAM').hasMatch(l)),
+    _amountNear(lines, (l) => l.contains('ODENECEK')),
+    _amountNear(lines, plainTotal, fromEnd: true),
+    _amountNear(lines, (l) => RegExp(r'KRED[I1]\s*KART|BANKA\s*KART|\bKART\b').hasMatch(l) && !l.contains('NO')),
+    _amountNear(lines, (l) => RegExp(r'\bTUTAR\b').hasMatch(l) && !l.contains('KDV'), fromEnd: true),
+    _amountNear(lines, (l) => RegExp(r'\bNAKIT\b').hasMatch(l) && !l.contains('USTU')),
+  ];
+  bool plausible(double v) => v > 0 && (p.tax == null || v >= p.tax! * 5);
+  p.total = candidates.whereType<double>().where(plausible).firstOrNull ?? candidates.whereType<double>().firstOrNull;
   if (p.tax != null && p.total != null && p.tax! >= p.total!) p.tax = null;
 
   // --- Akaryakıt ---
@@ -157,13 +181,26 @@ ParsedReceipt parseReceiptText(String text) {
   } else if (RegExp(r'\bLPG\b|OTOGAZ').hasMatch(all)) {
     p.fuelType = 'LPG';
   }
-  final qty = RegExp(r'(\d{1,4}[.,]\d{1,3})\s*(?:LT|LITRE|L)\b\.?\s*[X\*]\s*\*?\s*(\d{1,4}[.,]\d{1,4})').firstMatch(all);
+  final qty = RegExp(r'(\d{1,4}[.,]\d{1,3})\s*(?:LT|LITRE|L)\b\.?\s*[X\*×]\s*\*?\s*(\d{1,4}[.,]\d{1,4})').firstMatch(all);
   if (qty != null) {
     p.liters = parseDecimal(qty.group(1)!);
     p.unitPrice = parseDecimal(qty.group(2)!);
   } else {
-    final l = RegExp(r'(\d{1,4}[.,]\d{1,3})\s*(?:LT|LITRE)\b').firstMatch(all);
+    final l = RegExp(r'(\d{1,4}[.,]\d{1,3})\s*(?:LT|LITRE)\b').firstMatch(all) ??
+        RegExp(r'(?:LITRE|MIKTAR|MIK\.)\s*[:=]?\s*(\d{1,4}[.,]\d{1,3})').firstMatch(all);
     if (l != null) p.liters = parseDecimal(l.group(1)!);
+    final u = RegExp(r'(?:BIRIM\s*FIYAT[I]?|B\.\s*FIYAT|LT\s*FIYAT[I]?|FIYAT[I]?)\s*(?:\(?TL/?L?T?\)?)?\s*[:=]?\s*\*?(\d{1,4}[.,]\d{2,4})')
+        .firstMatch(all);
+    if (u != null) p.unitPrice = parseDecimal(u.group(1)!);
+  }
+  // Eksik olanı toplamdan tamamla (litre × birim fiyat ≈ toplam)
+  final t = p.total;
+  if (t != null && t > 0) {
+    if (p.liters != null && p.unitPrice == null && p.liters! > 0) {
+      p.unitPrice = double.parse((t / p.liters!).toStringAsFixed(2));
+    } else if (p.unitPrice != null && p.liters == null && p.unitPrice! > 0 && (p.fuelType != null)) {
+      p.liters = double.parse((t / p.unitPrice!).toStringAsFixed(2));
+    }
   }
   if (p.fuelType != null || p.liters != null) p.receiptType = 'fuel';
 

@@ -1,7 +1,10 @@
 // SCE FİŞ tanıtım sitesi (açık tema).
-// Ortam değişkenleri: APK_URL (indirme bağlantısı), CONTACT_EMAIL (isteğe bağlı, "Demo talep et" butonu)
+// Ortam değişkenleri: APK_URL (indirme bağlantısı, varsayılan /sce-fis.apk), APK_VERSION
 
 import { Icon, Logo, type IconName } from '@/components/Icon';
+import { BANK, CONTACT } from '@/lib/site';
+import { LeadForm } from '@/components/LeadForm';
+import { WhatsAppBubble } from '@/components/WhatsAppBubble';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,8 +44,7 @@ const faqs = [
 
 export default function Home() {
   const apk = process.env.APK_URL || '/sce-fis.apk';
-  const apkVersion = process.env.APK_VERSION || '1.1.0';
-  const contact = process.env.CONTACT_EMAIL;
+  const apkVersion = process.env.APK_VERSION || '1.2.0';
 
   return (
     <>
@@ -57,6 +59,7 @@ export default function Home() {
             <a href="#paketler">Paketler</a>
             <a href="#sss">SSS</a>
             <a href="#indir">Uygulamayı indir</a>
+            <a href="#iletisim">İletişim</a>
           </nav>
           <div className="spacer" />
           <a className="btn btn-ghost btn-sm" href="/giris">Giriş yap</a>
@@ -372,8 +375,56 @@ export default function Home() {
               <div className="actions">
                 <a className="btn btn-teal" href="/kayit">Ücretsiz hesap oluştur <Icon name="arrow" size={18} /></a>
                 <a className="btn btn-ghost" href={apk} download><Icon name="download" size={18} /> APK indir</a>
-                {contact && <a className="btn btn-ghost" href={`mailto:${contact}?subject=SCE%20F%C4%B0%C5%9E%20demo%20talebi`}>Demo talep et</a>}
+                <a className="btn btn-ghost" href="#iletisim"><Icon name="phone" size={18} /> Teklif iste</a>
               </div>
+            </div>
+          </div>
+        </section>
+        {/* ---------- İletişim ---------- */}
+        <section className="block soft" id="iletisim">
+          <div className="container">
+            <div className="section-head">
+              <span className="eyebrow">İletişim</span>
+              <h2>Sizi arayalım, birlikte kuralım.</h2>
+              <p className="lead">Demo, kurulum ve paket bilgisi için bize ulaşın. Acil talepleriniz için WhatsApp destek hattımız her zaman bir mesaj uzağınızda.</p>
+            </div>
+            <div className="contact-wrap">
+            <div className="contact-grid">
+              <a className="contact-card" href={CONTACT.phoneHref}>
+                <span className="ic"><Icon name="phone" size={22} /></span>
+                <small>Telefon</small><b>{CONTACT.phone}</b>
+              </a>
+              <a className="contact-card wa" href={CONTACT.whatsappHref} target="_blank" rel="noreferrer">
+                <span className="ic"><Icon name="phone" size={22} /></span>
+                <small>WhatsApp destek</small><b>{CONTACT.whatsapp}</b>
+              </a>
+              <a className="contact-card" href={`mailto:${CONTACT.email}?subject=SCE%20F%C4%B0%C5%9E`}>
+                <span className="ic"><Icon name="mail" size={22} /></span>
+                <small>E-posta</small><b>{CONTACT.email}</b>
+              </a>
+              <div className="contact-card">
+                <span className="ic"><Icon name="pin" size={22} /></span>
+                <small>Adres</small><b style={{ fontSize: 15 }}>{CONTACT.address}</b>
+              </div>
+              <a className="wa-card" href={CONTACT.whatsappHref} target="_blank" rel="noreferrer">
+                <b>WhatsApp ile hemen yazın</b>
+                <span>Kurulum, demo ve destek talepleriniz için WhatsApp destek hattımıza yazın.</span>
+                <em>Sohbeti başlat →</em>
+              </a>
+            </div>
+            <LeadForm />
+            </div>
+            <div className="bank">
+              <div>
+                <span className="eyebrow">Banka / havale bilgileri</span>
+                <p>Ücretli paketlere geçişte ödemeyi havale/EFT ile yapabilirsiniz. {BANK.note}</p>
+              </div>
+              <dl>
+                <dt>Hesap sahibi</dt><dd>{BANK.holder}</dd>
+                <dt>Banka</dt><dd>{BANK.bank} · {BANK.branch}</dd>
+                <dt>IBAN</dt><dd className="mono">{BANK.iban}</dd>
+                <dt>Hesap no</dt><dd className="mono">{BANK.account}</dd>
+              </dl>
             </div>
           </div>
         </section>
@@ -382,10 +433,11 @@ export default function Home() {
       <footer>
         <div className="container">
           <Logo size={18} />
-          <div>© {new Date().getFullYear()} SCE INNOVATION · Tara. Topla. Raporla.</div>
+          <div>© {new Date().getFullYear()} SCE INNOVATION · {CONTACT.phone} · {CONTACT.email}</div>
           <div style={{ maxWidth: 420 }}>SCE FİŞ fişlerin dijital arşivini ve raporunu sağlar; resmi e-belgelerin yerine geçmez.</div>
         </div>
       </footer>
+      <WhatsAppBubble />
     </>
   );
 }

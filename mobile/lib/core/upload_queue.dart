@@ -24,6 +24,7 @@ class QueuedReceipt {
   final String imagePath;
   final DateTime createdAt;
   String? lastError;
+  bool? lastErrorPermanent; // veri hatası: tekrar denemek işe yaramaz
 
   QueuedReceipt({
     required this.key,
@@ -32,6 +33,7 @@ class QueuedReceipt {
     required this.imagePath,
     required this.createdAt,
     this.lastError,
+    this.lastErrorPermanent,
   });
 
   Map<String, dynamic> toJson() => {
@@ -41,6 +43,7 @@ class QueuedReceipt {
         'imagePath': imagePath,
         'createdAt': createdAt.toIso8601String(),
         'lastError': lastError,
+        'lastErrorPermanent': lastErrorPermanent,
       };
 
   factory QueuedReceipt.fromJson(Map<String, dynamic> j) => QueuedReceipt(
@@ -50,10 +53,11 @@ class QueuedReceipt {
         imagePath: j['imagePath'] as String,
         createdAt: DateTime.parse(j['createdAt'] as String),
         lastError: j['lastError'] as String?,
+        lastErrorPermanent: j['lastErrorPermanent'] as bool?,
       );
 }
 
-enum SubmitStatus { uploaded, queued, duplicateImage, failed }
+enum SubmitStatus { uploaded, queued, accepted, duplicateImage, failed }
 
 class SubmitResult {
   final SubmitStatus status;
@@ -70,6 +74,7 @@ class UploadQueue extends ChangeNotifier {
   late SharedPreferences _prefs;
   final List<QueuedReceipt> _items = [];
   bool _syncing = false;
+  bool _again = false; // gönderim sürerken yeni fiş geldiyse tur bitince tekrar çalış
 
   List<QueuedReceipt> itemsFor(String userId) => _items.where((e) => e.userId == userId).toList();
   int countFor(String userId) => _items.where((e) => e.userId == userId).length;
@@ -139,6 +144,7 @@ class UploadQueue extends ChangeNotifier {
       }
       // 400/403/413: veri hatası — kuyrukta hata notuyla kalır, kullanıcı silebilir
       item.lastError = e.message;
+      item.lastErrorPermanent = true;
       await _save();
       return SubmitResult(SubmitStatus.failed, message: e.message);
     } on FileSystemException {
@@ -147,24 +153,46 @@ class UploadQueue extends ChangeNotifier {
     }
   }
 
+  // Veri hatasıyla (400/403) kalan kayıtlar her turda boşuna denenmesin; ağ/sunucu hataları tekrar denenir
+  bool _retryable(QueuedReceipt e) => !(e.lastErrorPermanent ?? false);
+
   /// Yeni fiş: önce kuyruğa yaz, sonra hemen göndermeyi dene.
   Future<SubmitResult> submit(ApiClient api, String userId, Map<String, dynamic> payload, String imagePath) async {
     final item = await enqueue(userId, payload, imagePath);
     return _upload(api, item);
   }
 
-  /// Bekleyen tüm fişleri gönder. Dönüş: gönderilen sayısı.
+  /// Seri tarama: fiş telefona yazılır, gönderim arka planda yapılır; personel beklemeden sıradaki fişe geçer.
+  Future<SubmitResult> submitInBackground(ApiClient api, String userId, Map<String, dynamic> payload, String imagePath) async {
+    await enqueue(userId, payload, imagePath);
+    // ignore: discarded_futures
+    sync(api, userId);
+    return SubmitResult(SubmitStatus.accepted);
+  }
+
+  /// Bekleyen tüm fişleri sırayla gönder. Dönüş: gönderilen sayısı.
   Future<int> sync(ApiClient api, String userId) async {
-    if (_syncing) return 0;
+    if (_syncing) {
+      _again = true;
+      return 0;
+    }
     _syncing = true;
     notifyListeners();
     var sent = 0;
     try {
-      for (final item in itemsFor(userId)) {
-        final r = await _upload(api, item);
-        if (r.status == SubmitStatus.uploaded) sent++;
-        if (r.status == SubmitStatus.queued) break; // bağlantı yok: sonra tekrar
-      }
+      do {
+        _again = false;
+        var offline = false;
+        for (final item in itemsFor(userId).where(_retryable)) {
+          final r = await _upload(api, item);
+          if (r.status == SubmitStatus.uploaded) sent++;
+          if (r.status == SubmitStatus.queued) {
+            offline = true; // bağlantı yok: sonra tekrar
+            break;
+          }
+        }
+        if (offline) break;
+      } while (_again);
     } finally {
       _syncing = false;
       notifyListeners();

@@ -2,6 +2,14 @@
 //   BASE_URL=http://localhost:3000 ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run test:e2e
 import { randomBytes, randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
+import { readFile } from 'node:fs/promises';
+
+// Sunucu MAIL_OUTBOX_FILE ile çalışıyorsa e-postalar bu dosyaya yazılır; test bağlantıları oradan okur
+const OUTBOX = process.env.MAIL_OUTBOX_FILE;
+async function lastMailTo(to) {
+  const lines = (await readFile(OUTBOX, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return lines.reverse().find((m) => m.to === to);
+}
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:3000';
 const ADMIN = { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD };
@@ -157,12 +165,42 @@ ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, pass
 const fg = await api('/api/auth/forgot', { method: 'POST', body: { email: empEmail } });
 const fg2 = await api('/api/auth/forgot', { method: 'POST', body: { email: `yok.${run}@test.com` } });
 ok(fg.status === 200 && fg2.status === 200 && fg.data.message === fg2.data.message, 'şifremi unuttum: hesap var/yok aynı yanıt');
-await api('/api/auth/forgot', { method: 'POST', body: { email: empEmail } });
+if (OUTBOX) {
+  const mail = await lastMailTo(empEmail);
+  const link = mail?.text.match(/https?:\/\/\S+\/sifre-yenile\?t=([\w-]+)/);
+  ok(mail && mail.subject.includes('şifre') && link, 'şifre yenileme e-postası bağlantıyla gönderildi');
+  ok(!(await lastMailTo(`yok.${run}@test.com`)), 'olmayan hesaba e-posta gitmez');
+  const t = link[1];
+  ok((await api(`/api/auth/reset?t=${t}`)).data.email === empEmail, 'bağlantı geçerli, e-posta gösterilir');
+  ok((await api(`/api/auth/reset?t=bozuk${t}`)).status === 400, 'bozuk bağlantı reddedilir');
+  ok((await api('/api/auth/reset', { method: 'POST', body: { token: t, password: 'kisa' } })).status === 400, 'kısa şifre reddedilir');
+  ok((await api('/api/auth/reset', { method: 'POST', body: { token: t, password: 'epostadanyeni1' } })).status === 200, 'e-postadaki bağlantıyla şifre yenilendi');
+  ok((await api('/api/auth/reset', { method: 'POST', body: { token: t, password: 'tekrardeneme1' } })).status === 400, 'bağlantı ikinci kez kullanılamaz');
+  ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'epostadanyeni1' } })).status === 200, 'yenilenen şifreyle giriş');
+  ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'yenisifre123' } })).status === 401, 'eski şifre artık geçmez');
+  // saatte 3 bağlantı sınırı aşılınca e-posta gitmez, talep SCE paneline düşer
+  for (let i = 0; i < 3; i++) await api('/api/auth/forgot', { method: 'POST', body: { email: empEmail } });
+  ok((await lastMailTo('sce@scegrup.com'))?.subject === `Şifre talebi: ${empEmail}`, 'e-posta sınırı aşılınca talep SCE e-postasına bildirildi');
+} else {
+  await api('/api/auth/forgot', { method: 'POST', body: { email: empEmail } });
+}
+
+// --- Teklif formu ---
+ok((await api('/api/leads', { method: 'POST', body: { full_name: 'X' } })).status === 400, 'teklif: telefon zorunlu');
+ok((await api('/api/leads', { method: 'POST', body: { full_name: 'X', phone: '123' } })).status === 400, 'teklif: geçersiz telefon reddedilir');
+const leadPhone = `0532${String(Date.now()).slice(-7)}`;
+const lead = await api('/api/leads', { method: 'POST', body: { full_name: 'Teklif Kişi', company_name: `Teklif ${run}`, phone: leadPhone, email: `teklif.${run}@test.com`, station_count: 12, message: 'Fiyat almak istiyoruz' } });
+ok(lead.status === 201 && lead.data.id, 'teklif talebi kaydedildi');
+const leadAgain = await api('/api/leads', { method: 'POST', body: { full_name: 'Teklif Kişi', phone: leadPhone } });
+ok(leadAgain.data.id === lead.data.id, 'aynı telefondan art arda talep tekilleştirilir');
+ok((await api('/api/leads', { method: 'POST', body: { full_name: 'Bot', phone: '05320000000', website: 'spam' } })).status === 200, 'bot tuzağı sessizce yutar');
+if (OUTBOX) ok((await lastMailTo('sce@scegrup.com'))?.subject.includes(`Teklif ${run}`), 'teklif bildirimi SCE e-postasına gitti');
 
 // --- Kayıt (self-signup) ---
 const regEmail = `kayit.${run}@test.com`;
 const reg = await api('/api/auth/register', { method: 'POST', body: { company_name: `Kayıt ${run}`, full_name: 'Kayıt Sahibi', email: regEmail, password: 'kayit1234', sector: 'Lojistik' } });
 ok(reg.status === 201 && reg.data.me.role === 'company_admin' && reg.data.me.company.plan.id === 'free', 'işletme kendi kaydolur (ücretsiz paket)');
+if (OUTBOX) ok((await lastMailTo('sce@scegrup.com'))?.subject === `Yeni SCE FİŞ kaydı: Kayıt ${run}`, 'yeni kayıt SCE e-postasına bildirildi');
 ok((await api('/api/auth/register', { method: 'POST', body: { company_name: 'x', full_name: 'x', email: regEmail, password: 'kayit1234' } })).status === 409, 'aynı e-postayla ikinci kayıt 409');
 const regTok = reg.data.token;
 ok((await api('/api/admin/companies', { token: regTok })).status === 403, 'normal şirket yöneticisi SCE yönetimine giremez');
@@ -188,6 +226,14 @@ if (login.data.me.is_super_admin) {
   ok(users.status === 200 && u?.email === empEmail && u.reset_requested === true, 'üye listesi + açık şifre talebi');
   const reqs = await api('/api/admin/reset-requests', { token: admin });
   ok(reqs.data.requests.filter((r) => r.email === empEmail && r.status === 'open').length === 1, 'şifre talebi tekilleştirildi');
+
+  const leads = await api('/api/admin/leads', { token: admin });
+  const myLead = leads.data.leads.find((l) => l.id === lead.data.id);
+  ok(myLead && myLead.status === 'new' && myLead.station_count === 12, 'teklif SCE panelinde görünür');
+  ok(!leads.data.leads.some((l) => l.full_name === 'Bot'), 'bot talebi kaydedilmedi');
+  ok((await api(`/api/admin/leads/${lead.data.id}`, { token: admin, method: 'PATCH', body: { status: 'won', note: 'Zincir paketi' } })).status === 200, 'teklif durumu güncellendi');
+  ok((await api('/api/admin/leads', { token: admin })).data.leads.find((l) => l.id === lead.data.id).status === 'won', 'durum kaydedildi');
+  ok((await api('/api/admin/leads', { token: regTok })).status === 403, 'müşteri teklifleri göremez');
   ok((await api(`/api/admin/users/${u.id}`, { token: admin, method: 'PATCH', body: { password: 'admindenyeni1' } })).status === 200, 'süper admin şifre sıfırlar');
   ok((await api('/api/auth/login', { method: 'POST', body: { email: empEmail, password: 'admindenyeni1' } })).status === 200, 'sıfırlanan şifreyle giriş');
   const reqs2 = await api('/api/admin/reset-requests', { token: admin });

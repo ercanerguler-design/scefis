@@ -40,6 +40,8 @@ export const iconPaths = {
   trend: <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
   wallet: <><rect x="3" y="6" width="18" height="14" rx="2" /><path d="M3 10h18M16 15h2" /></>,
   trash: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
+  mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
+  pin: <><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>,
   lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
 } satisfies Record<string, ReactNode>;
 
@@ -63,14 +65,30 @@ export function Icon({ name, size = 20, color }: { name: IconName; size?: number
   );
 }
 
+/** SCE INNOVATION logosu (mavi S-C, turuncu E). light: koyu zeminde S-C beyaz olur. */
+export function SceMark({ height = 24, light = false }: { height?: number; light?: boolean }) {
+  const blue = light ? '#ffffff' : '#1f6fc5';
+  return (
+    <svg height={height} width={(height * 150) / 80} viewBox="0 0 150 80" role="img" aria-label="SCE">
+      <g fill="none" stroke={blue} strokeWidth={12}>
+        <path d="M46 16 H22 a12 12 0 0 0 0 24 H32 a12 12 0 0 1 0 24 H6" />
+        <path d="M96 16 H78 a24 24 0 0 0 0 48 H96" />
+      </g>
+      <g fill="#f5a524">
+        <rect x="84" y="10" width="56" height="12" />
+        <rect x="96" y="34" width="44" height="12" />
+        <rect x="84" y="58" width="56" height="12" />
+      </g>
+    </svg>
+  );
+}
+
 export function Logo({ size = 22, light = false }: { size?: number; light?: boolean }) {
   return (
-    <span className="logo" style={{ fontSize: size, color: light ? '#fff' : undefined }}>
-      <span className="logo-mark" style={{ width: size + 12, height: size + 12, borderRadius: (size + 12) / 3.4 }}>
-        <Icon name="scan" size={Math.round(size * 0.8)} color="#14B8C4" />
-      </span>
-      <span>
-        SCE <span className="accent">FİŞ</span>
+    <span className="logo" style={{ fontSize: size, color: light ? '#fff' : undefined, display: 'inline-flex', alignItems: 'center', gap: size * 0.4 }}>
+      <SceMark height={Math.round(size * 1.15)} light={light} />
+      <span style={{ fontWeight: 800, letterSpacing: '.02em' }}>
+        <span className="accent" style={{ color: '#f5a524' }}>FİŞ</span>
       </span>
     </span>
   );

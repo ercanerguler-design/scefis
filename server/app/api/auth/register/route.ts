@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
 import { audit, tx } from '@/lib/db';
 import { handle, HttpError, optStr, readJson, reqStr } from '@/lib/http';
-import { loadCtx, meDto, signSession } from '@/lib/auth';
+import { assertConfig, loadCtx, meDto, signSession } from '@/lib/auth';
+import { notifySce } from '@/lib/mail';
 
 export const runtime = 'nodejs';
 
@@ -10,6 +11,7 @@ export const runtime = 'nodejs';
  * Paket: "free" (lansman dönemi). Paketleri süper admin değiştirir.
  */
 export const POST = handle(async (req: Request) => {
+  assertConfig(); // ayar eksikse hiçbir kayıt oluşturmadan dur
   const b = await readJson(req);
   if (optStr(b.website, 'website', 200)) throw new HttpError(400, 'Geçersiz istek'); // bot tuzağı
 
@@ -51,6 +53,11 @@ export const POST = handle(async (req: Request) => {
     if ((e as { code?: string }).code === '23505') throw new HttpError(409, 'Bu e-posta ile kayıtlı bir hesap var. Giriş yapın.');
     throw e;
   }
+
+  await notifySce(`Yeni SCE FİŞ kaydı: ${company}`, 'Yeni işletme kaydoldu', [
+    ['İşletme', company], ['Yetkili', fullName], ['E-posta', email], ['Telefon', phone],
+    ['Şehir', city], ['Sektör', sector], ['İlk istasyon', station], ['Paket', 'Ücretsiz'],
+  ], 'Paket atamak için: Panel → SCE Yönetim → Şirketler ve paketler.');
 
   const ctx = await loadCtx(userId);
   return Response.json({ token: await signSession(userId), me: meDto(ctx) }, { status: 201 });

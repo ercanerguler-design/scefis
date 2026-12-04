@@ -18,12 +18,15 @@ class ReceiptFormScreen extends StatefulWidget {
   final String? imagePath;
   final ParsedReceipt? parsed;
   final Receipt? existing;
+  final int seriesIndex; // seri taramada kaçıncı fiş (1'den başlar)
 
-  const ReceiptFormScreen.create({super.key, required String this.imagePath, required ParsedReceipt this.parsed})
+  const ReceiptFormScreen.create(
+      {super.key, required String this.imagePath, required ParsedReceipt this.parsed, this.seriesIndex = 1})
       : existing = null;
   const ReceiptFormScreen.edit({super.key, required Receipt this.existing})
       : imagePath = null,
-        parsed = null;
+        parsed = null,
+        seriesIndex = 1;
 
   bool get isEdit => existing != null;
 
@@ -184,7 +187,10 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
         'qr_payload': _qrPayload,
         'ocr_confidence': p.confidence,
       };
-      final res = await app.queue.submit(app.api, app.me!.userId, payload, widget.imagePath!);
+      // Seri taramada beklemeden sıradakine geç (gönderim arka planda); tek fişte sonucu hemen göster
+      final res = next
+          ? await app.queue.submitInBackground(app.api, app.me!.userId, payload, widget.imagePath!)
+          : await app.queue.submit(app.api, app.me!.userId, payload, widget.imagePath!);
       if (!mounted) return;
       switch (res.status) {
         case SubmitStatus.uploaded:
@@ -196,6 +202,9 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
             error: res.possibleDuplicate,
           );
           Navigator.of(context).pop(next ? 'next' : 'saved');
+        case SubmitStatus.accepted:
+          showSnack(context, 'Fiş kaydedildi ✓ Arka planda gönderiliyor.');
+          Navigator.of(context).pop('next');
         case SubmitStatus.queued:
           showSnack(context, 'İnternet yok: fiş telefonda saklandı, bağlantı gelince gönderilecek.');
           Navigator.of(context).pop(next ? 'next' : 'saved');
@@ -256,7 +265,11 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.isEdit ? 'Fişi düzelt' : 'Fiş bilgilerini kontrol et'),
+        title: Text(widget.isEdit
+            ? 'Fişi düzelt'
+            : widget.seriesIndex > 1
+                ? '${widget.seriesIndex}. fiş · kontrol et'
+                : 'Fiş bilgilerini kontrol et'),
         actions: [
           IconButton(tooltip: 'QR kod okut', onPressed: _busy ? null : _scanQr, icon: const Icon(Icons.qr_code_scanner)),
         ],

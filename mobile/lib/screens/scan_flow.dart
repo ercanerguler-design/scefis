@@ -36,7 +36,8 @@ Future<void> startScanFlow(BuildContext context, {bool fromGallery = false}) asy
       if (!context.mounted) break;
 
       final result = await Navigator.of(context).push<String>(
-        MaterialPageRoute(builder: (_) => ReceiptFormScreen.create(imagePath: shot!.path, parsed: parsed)),
+        MaterialPageRoute(
+            builder: (_) => ReceiptFormScreen.create(imagePath: shot!.path, parsed: parsed, seriesIndex: count + 1)),
       );
       if (result == null) break; // vazgeçildi
       count++;
@@ -45,7 +46,10 @@ Future<void> startScanFlow(BuildContext context, {bool fromGallery = false}) asy
   } finally {
     ocr.dispose();
   }
-  if (count > 1 && context.mounted) showSnack(context, '$count fiş kaydedildi.');
+  if (count > 1 && context.mounted) {
+    final waiting = app.queue.countFor(app.me!.userId);
+    showSnack(context, waiting > 0 ? '$count fiş kaydedildi · $waiting fiş gönderiliyor.' : '$count fiş kaydedildi ve gönderildi ✓');
+  }
 }
 
 Future<ParsedReceipt> _runOcr(BuildContext context, OcrService ocr, String path) async {

@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_state.dart';
 import '../core/theme.dart';
+import '../widgets/sce_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -131,27 +132,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Center(
-                        child: Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            color: Brand.navy,
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: [BoxShadow(color: Brand.navy.withAlpha(50), blurRadius: 20, offset: const Offset(0, 8))],
-                          ),
-                          child: const Icon(Icons.document_scanner_outlined, color: Brand.turquoise, size: 32),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text.rich(
-                        TextSpan(children: [
-                          TextSpan(text: 'SCE ', style: TextStyle(color: Brand.navy)),
-                          TextSpan(text: 'FİŞ', style: TextStyle(color: Color(0xFF0E8F99))),
-                        ]),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: .5),
-                      ),
+                      const Center(child: SceLogo(height: 54)),
+                      const SizedBox(height: 14),
+                      const Text('FİŞ',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2, color: Color(0xFFF5A524))),
                       const SizedBox(height: 4),
                       const Text('Tara. Topla. Raporla.',
                           textAlign: TextAlign.center, style: TextStyle(color: Brand.muted, fontSize: 15)),
@@ -279,6 +264,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: const Text('Sunucu ayarı', style: TextStyle(fontSize: 12.5)),
                         ),
                       const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () => launchUrl(Uri.parse('https://wa.me/905433929230'), mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.chat_outlined, size: 18, color: Color(0xFF1FAA59)),
+                        label: const Text('WhatsApp destek: 0543 392 92 30', style: TextStyle(color: Color(0xFF1FAA59))),
+                      ),
                       const Text('© SCE INNOVATION',
                           textAlign: TextAlign.center, style: TextStyle(color: Brand.muted, fontSize: 12)),
                     ],

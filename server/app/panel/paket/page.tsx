@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react';
 import { usePanel } from '@/components/PanelContext';
 import { api, dt } from '@/lib/client';
+import { BANK, CONTACT } from '@/lib/site';
 
 interface Plan { id: string; name: string; price: number | null; stations: number | null; description: string; features: string[] }
 
 export default function PlanPage() {
-  const { me } = usePanel();
+  const { me, toast } = usePanel();
   const [plans, setPlans] = useState<Plan[]>([]);
   useEffect(() => {
     api<{ plans: Plan[] }>('/api/plans').then((d) => setPlans(d.plans)).catch(() => {});
@@ -32,7 +33,7 @@ export default function PlanPage() {
           </div>
         </div>
         <div className="alert alert-ok" style={{ margin: 0, maxWidth: 520 }}>
-          <b>Lansman dönemi:</b> Tüm özellikler şu an ücretsiz. Paket değişikliği için SCE INNOVATION ekibiyle iletişime geçin.
+          <b>Lansman dönemi:</b> Tüm özellikler şu an ücretsiz. Paket değişikliği için SCE INNOVATION ekibiyle iletişime geçin; ödemeniz onaylandıktan sonra paketiniz aktif edilir.
         </div>
       </div>
 
@@ -45,6 +46,33 @@ export default function PlanPage() {
             <ul>{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
           </div>
         ))}
+      </div>
+
+      <div className="grid-2-1" style={{ gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1fr)', marginTop: 18 }}>
+        <div className="panel-card">
+          <h3>Banka / havale bilgileri</h3>
+          <dl className="kv">
+            <dt>Hesap sahibi</dt><dd>{BANK.holder}</dd>
+            <dt>Banka</dt><dd>{BANK.bank}</dd>
+            <dt>Şube</dt><dd>{BANK.branch}</dd>
+            <dt>IBAN</dt>
+            <dd style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontFamily: 'ui-monospace, Consolas, monospace' }}>{BANK.iban}</span>
+              <button className="btn btn-ghost btn-sm" onClick={() => { navigator.clipboard.writeText(BANK.iban.replace(/\s/g, '')); toast('IBAN kopyalandı'); }}>Kopyala</button>
+            </dd>
+            <dt>Hesap no</dt><dd>{BANK.account}</dd>
+          </dl>
+          <p className="muted" style={{ marginTop: 12, marginBottom: 0 }}>Açıklama kısmına <b>{me.company.name}</b> ve paket adını yazın. Dekontu WhatsApp destek hattına iletebilirsiniz.</p>
+        </div>
+        <div className="panel-card">
+          <h3>İletişim</h3>
+          <dl className="kv">
+            <dt>Telefon</dt><dd><a href={CONTACT.phoneHref}>{CONTACT.phone}</a></dd>
+            <dt>WhatsApp</dt><dd><a href={CONTACT.whatsappHref} target="_blank" rel="noreferrer">{CONTACT.whatsapp}</a></dd>
+            <dt>E-posta</dt><dd><a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></dd>
+            <dt>Adres</dt><dd>{CONTACT.address}</dd>
+          </dl>
+        </div>
       </div>
     </>
   );

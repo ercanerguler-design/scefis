@@ -149,6 +149,13 @@ class ProfileScreen extends StatelessWidget {
                       onTap: () => launchUrl(Uri.parse('${app.apiUrl}/panel'), mode: LaunchMode.externalApplication),
                     ),
                   ListTile(
+                    leading: const Icon(Icons.support_agent_outlined),
+                    title: const Text('Destek'),
+                    subtitle: const Text('WhatsApp 0543 392 92 30 · 0850 888 1 889'),
+                    trailing: const Icon(Icons.open_in_new, size: 18),
+                    onTap: () => launchUrl(Uri.parse('https://wa.me/905433929230'), mode: LaunchMode.externalApplication),
+                  ),
+                  ListTile(
                     leading: const Icon(Icons.dns_outlined),
                     title: const Text('Sunucu'),
                     subtitle: Text(app.apiUrl),

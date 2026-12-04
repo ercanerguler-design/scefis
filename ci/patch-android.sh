@@ -33,6 +33,15 @@ for G in android/app/build.gradle.kts android/app/build.gradle; do
   fi
 done
 
+# Uygulama simgesi: SCE logosu (ci/icons/mipmap-*)
+ICONS="$(dirname "$0")/icons"
+for d in "$ICONS"/mipmap-*; do
+  cp "$d"/ic_launcher*.png "android/app/src/main/res/$(basename "$d")/"
+done
+if ! grep -q 'android:roundIcon' "$M"; then
+  sed -i 's#android:icon="@mipmap/ic_launcher"#android:icon="@mipmap/ic_launcher"\n        android:roundIcon="@mipmap/ic_launcher_round"#' "$M"
+fi
+
 echo "---- AndroidManifest.xml ----"
 cat "$M"
 echo "---- minSdk ----"

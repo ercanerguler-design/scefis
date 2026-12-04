@@ -299,3 +299,63 @@ footer .container { display: flex; justify-content: space-between; gap: 24px; fl
 .install b { display: block; color: var(--navy); }
 .install span { color: var(--muted); font-size: 14.5px; }
 @media (max-width: 1000px) { .download { grid-template-columns: minmax(0, 1fr); } }
+
+/* İletişim */
+.contact-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.contact-card { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 4px; color: var(--navy); text-decoration: none; transition: transform .15s, box-shadow .15s; min-width: 0; }
+a.contact-card:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(11, 31, 58, .08); }
+.contact-card .ic { width: 44px; height: 44px; border-radius: 12px; background: #eefafb; color: #0e8f99; display: grid; place-items: center; margin-bottom: 10px; }
+.contact-card.wa .ic { background: #e8f7ef; color: #17733f; }
+.contact-card small { color: var(--muted); font-size: 13px; font-weight: 600; }
+.contact-card b { font-size: 17px; overflow-wrap: anywhere; }
+.bank { margin-top: 18px; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; align-items: center; }
+.bank p { color: var(--muted); margin: 8px 0 0; }
+.bank dl { display: grid; grid-template-columns: 110px 1fr; gap: 8px 14px; margin: 0; font-size: 15px; }
+.bank dt { color: var(--muted); }
+.bank dd { margin: 0; font-weight: 600; color: var(--navy); overflow-wrap: anywhere; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .02em; }
+@media (max-width: 900px) {
+  .contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bank { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .contact-grid { grid-template-columns: 1fr; }
+  .bank dl { grid-template-columns: 1fr; gap: 2px; }
+  .bank dd { margin-bottom: 8px; }
+}
+
+/* İletişim + teklif formu yerleşimi */
+.contact-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.contact-wrap .contact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .contact-wrap { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .contact-wrap .contact-grid { grid-template-columns: 1fr; } }
+
+/* Teklif formu */
+.lead-form { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 26px; box-shadow: 0 18px 40px rgba(11, 31, 58, .06); }
+.lead-form h3 { font-size: 21px; font-weight: 800; color: var(--navy); margin: 0; }
+.lead-sub { color: var(--muted); margin: 4px 0 16px; }
+.lead-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.lead-form label { display: grid; gap: 6px; font-size: 13.5px; font-weight: 600; color: #1f2a3d; }
+.lead-full { margin: 12px 0 16px; }
+.lead-form input, .lead-form textarea { font: inherit; font-size: 15px; font-weight: 400; padding: 11px 13px; border: 1px solid #d5deea; border-radius: 11px; background: #fbfcfe; color: var(--navy); width: 100%; box-sizing: border-box; }
+.lead-form input:focus, .lead-form textarea:focus { outline: none; border-color: #14b8c4; box-shadow: 0 0 0 3px rgba(20, 184, 196, .15); background: #fff; }
+.lead-form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+.lead-err { background: #fdecec; color: #a0261d; border: 1px solid #f6caca; border-radius: 11px; padding: 10px 13px; margin-bottom: 12px; font-size: 14px; }
+.lead-kvkk { color: var(--muted); font-size: 12.5px; text-align: center; margin: 10px 0 0; }
+.lead-done { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 26px; }
+.lead-done p { color: var(--muted); max-width: 360px; margin: 4px 0 14px; }
+.lead-ok { width: 56px; height: 56px; border-radius: 50%; background: #e8f7ef; color: #17733f; display: grid; place-items: center; font-size: 28px; font-weight: 800; margin-bottom: 8px; }
+@media (max-width: 560px) { .lead-grid { grid-template-columns: 1fr; } .lead-form { padding: 20px; } }
+
+/* WhatsApp balonu */
+.wa-bubble { position: fixed; right: 22px; bottom: 22px; z-index: 200; width: 60px; height: 60px; border-radius: 50%; background: #25d366; display: grid; place-items: center; box-shadow: 0 10px 28px rgba(37, 211, 102, .45); text-decoration: none; transition: transform .15s; }
+.wa-bubble:hover { transform: scale(1.06); }
+.wa-bubble::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #25d366; opacity: .5; animation: wa-pulse 2.4s ease-out infinite; z-index: -1; }
+@keyframes wa-pulse { 0% { transform: scale(1); opacity: .5; } 80%, 100% { transform: scale(1.6); opacity: 0; } }
+.wa-tip { position: absolute; right: 72px; top: 50%; transform: translateY(-50%); background: #fff; color: #1f2a3d; border: 1px solid #e3e9f2; border-radius: 12px; padding: 8px 12px; font-size: 12.5px; line-height: 1.4; white-space: nowrap; box-shadow: 0 8px 24px rgba(11, 31, 58, .12); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.wa-bubble:hover .wa-tip { opacity: 1; }
+@media (max-width: 560px) { .wa-bubble { right: 16px; bottom: 16px; width: 54px; height: 54px; } }
+.wa-card { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 24px; border-radius: 18px; text-decoration: none; color: #fff; background: linear-gradient(135deg, #1faa59, #25d366); box-shadow: 0 14px 30px rgba(37, 211, 102, .25); }
+.wa-card b { font-size: 20px; }
+.wa-card span { opacity: .92; }
+.wa-card em { font-style: normal; font-weight: 700; margin-top: 6px; }

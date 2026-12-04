@@ -29,10 +29,26 @@ export interface Ctx {
 
 export const isManager = (r: Role) => r !== 'employee';
 
-function secret() {
+/** Sunucu ayarı eksikse anlaşılır hata (Vercel → Settings → Environment Variables) */
+export function configError(): string | null {
+  if (!process.env.DATABASE_URL) return 'DATABASE_URL tanımlı değil';
   const s = process.env.JWT_SECRET;
-  if (!s || s.length < 32) throw new Error('JWT_SECRET en az 32 karakter olmalı');
-  return new TextEncoder().encode(s);
+  if (!s) return 'JWT_SECRET tanımlı değil';
+  if (s.length < 32) return 'JWT_SECRET en az 32 karakter olmalı';
+  return null;
+}
+
+export function assertConfig() {
+  const e = configError();
+  if (e) {
+    console.error('Sunucu yapılandırma hatası:', e);
+    throw new HttpError(503, `Sunucu yapılandırması eksik (${e}). Lütfen SCE destek ile iletişime geçin.`);
+  }
+}
+
+function secret() {
+  assertConfig();
+  return new TextEncoder().encode(process.env.JWT_SECRET!);
 }
 
 export async function signSession(userId: string) {

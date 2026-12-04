@@ -33,7 +33,8 @@
 | `/kayit` | İşletme kaydı (ücretsiz) |
 | `/giris` | Panele giriş ("Beni hatırla" + "Şifremi unuttum") |
 | `/panel` | Genel bakış, Fişler, Excel raporları, İstasyonlar, Kullanıcılar, Üyelik paketi, Profil |
-| `/panel/yonetim` | **SCE Yönetim** (yalnızca süper yönetici): Şirketler ve paketler, Tüm üyeler, Gelir ve gider, Şifre talepleri |
+| `/panel/yonetim` | **SCE Yönetim** (yalnızca süper yönetici): Şirketler ve paketler, Teklif talepleri, Tüm üyeler, Gelir ve gider, Şifre talepleri |
+| `/sifremi-unuttum`, `/sifre-yenile` | E-postayla şifre yenileme |
 
 ---
 
@@ -54,9 +55,13 @@ npm run db:migrate          # server/.env.local içindeki DATABASE_URL'e uygular
 4. **Environment Variables:**
    - `DATABASE_URL` → Neon bağlantı adresi (`server/.env.local` içindeki)
    - `JWT_SECRET` → `server/.env.local` içindeki değer (değişirse herkesin oturumu düşer)
-   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.1.0`
-   - (isteğe bağlı) `CONTACT_EMAIL` → "Demo talep et" butonu
-5. **Deploy.** Kontrol: `https://scefis.vercel.app/api/health` → `{"ok":true}`
+   - `RESEND_API_KEY` → Resend anahtarı (şifre yenileme e-postaları ve SCE bildirimleri)
+   - `RESEND_FROM` → `SCE FİŞ <noreply@scegrup.com>` (scegrup.com Resend'de doğrulanmış)
+   - `APP_URL` → `https://scefis.vercel.app` (e-postadaki bağlantılar bu adrese gider)
+   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.2.0`
+   - (isteğe bağlı) `SCE_NOTIFY_EMAIL` → bildirimlerin gideceği adres (varsayılan `sce@scegrup.com`)
+5. **Settings → Deployment Protection → Vercel Authentication: Disabled.** Açık kalırsa ziyaretçiler siteyi göremez.
+6. **Deploy.** Kontrol: `https://scefis.vercel.app/api/health` → `{"ok":true}`. Ayar eksikse burada hangi değişkenin eksik olduğu yazar.
 
 Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** ile bağlayabilirsiniz. Uygulamada **Sunucu ayarı**ndan adres değiştirilebilir; kalıcı olması için APK yeni adresle yeniden derlenir.
 
@@ -66,8 +71,8 @@ Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** il
   ```bash
   cd mobile
   flutter build apk --release --split-per-abi --target-platform android-arm64 \
-    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.1.0 \
-    --build-name 1.1.0 --build-number 2
+    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.2.0 \
+    --build-name 1.2.0 --build-number 3
   ```
   Çıkan `app-arm64-v8a-release.apk` dosyasını `server/public/sce-fis.apk` üzerine kopyalayın, commit + push. Vercel otomatik yayınlar.
 - **İmza anahtarı (`keys/sce-fis.keystore`) hep aynı olmalı.** Anahtar değişirse telefonlar güncellemeyi kuramaz.
@@ -80,7 +85,9 @@ Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** il
 - **İşletme kendisi kaydolur** (`/kayit`): şirket, yönetici hesabı ve ilk istasyon açılır; paket **Ücretsiz** başlar.
 - **Ya da SCE ekler:** Panel → SCE Yönetim → Şirketler ve paketler → **Yeni şirket**. Giriş bilgileri tek tıkla kopyalanır.
 - **Paketler** (Ücretsiz, Başlangıç, Zincir, Kurumsal, Özel): yalnızca süper yönetici atar. Bitiş tarihi, not ve isteğe bağlı ödeme tutarı girilir; tutar gelir defterine işlenir. Lansman döneminde herkes ücretsiz kullanır, limitler henüz uygulanmaz.
-- **Şifre sıfırlama:** "Şifremi unuttum" (web ve uygulama) talebi **Şifre talepleri** ekranına düşer. Yeni şifre verilir, bilgiler kopyalanıp kullanıcıya WhatsApp/e-posta ile iletilir. Şirket yöneticisi kendi personelinin şifresini **Kullanıcılar** ekranından değiştirebilir.
+- **Şifre sıfırlama:** "Şifremi unuttum" (web ve uygulama) → kullanıcının e-postasına **1 saat geçerli, tek kullanımlık** bağlantı gider (Resend, `noreply@scegrup.com`). E-posta gönderilemezse talep **Şifre talepleri** ekranına düşer ve sce@scegrup.com'a bildirilir. Şirket yöneticisi kendi personelinin şifresini **Kullanıcılar** ekranından da değiştirebilir.
+- **Teklif formu + WhatsApp balonu:** sitedeki form **Teklif talepleri** ekranına düşer (durum: yeni / görüşüldü / müşteri oldu / olumsuz).
+- **sce@scegrup.com'a gelen bildirimler:** yeni teklif, yeni işletme kaydı, e-postayla çözülemeyen şifre talebi.
 - **Gelir ve gider:** aylık grafik, net kâr, MRR (aktif ücretli paketlerin aylık toplamı).
 
 ## Roller
@@ -98,7 +105,10 @@ Yetkiler sunucuda kontrol edilir. Bir şirket başka bir şirketin verisini hiç
 ## Kullanım akışı (özet)
 
 1. Yönetici web panelinden istasyonları ve personeli ekler.
-2. Personel APK'yı kurar, giriş yapar ("Beni hatırla" ile bir daha şifre sormaz) → **FİŞ TARA** → bilgiler otomatik dolar → kontrol → kaydet. Art arda tarama, QR okuma ve çevrimdışı kuyruk desteklenir.
+2. Personel APK'yı kurar, giriş yapar ("Beni hatırla" ile bir daha şifre sormaz) → **FİŞ TARA** → bilgiler otomatik dolar → kontrol → kaydet.
+   - **Seri tarama:** "Kaydet ve sıradaki fişi tara" → fiş telefona yazılır, kamera hemen yeniden açılır; gönderim arka planda sırayla yapılır, personel beklemez.
+   - Eğik çekilmiş fotoğraf düzeltilir; OCR'ın rakam karıştırmaları (O/0, I/1) ve toplam–KDV tutarsızlıkları otomatik ayıklanır.
+   - QR okuma ve çevrimdışı kuyruk desteklenir.
 3. Aynı fotoğraf ikinci kez yüklenemez; aynı fiş no + tutar farklı fotoğrafla gelirse **Kontrol bekliyor** olarak yöneticiye düşer.
 4. Müdür/yönetici onaylar, reddeder veya düzeltir; tüm işlemler kayıt altına alınır.
 5. **Excel raporları:** tarih + istasyon + tür seç → indir (Tüm Fişler, Akaryakıt, Giderler, İstasyon/Personel/Günlük özet).
@@ -117,7 +127,7 @@ export DATABASE_URL=pglite://./.pglite        # .env.local'daki Neon adresini ez
 npm run db:migrate
 npm run create-company -- --company "Test" --name "Test" --email a@test.com --password Sifre1234 --super
 npm run build && npm start                    # http://localhost:3000
-BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 npm run test:e2e   # 66 test
+BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 MAIL_OUTBOX_FILE=./outbox.jsonl npm run test:e2e   # 88 test (sunucu da MAIL_OUTBOX_FILE ile başlatılır)
 
 # Mobil
 cd mobile

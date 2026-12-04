@@ -101,6 +101,7 @@ export default function PanelLayout({ children }: { children: ReactNode }) {
               <>
                 <div className="menu-title">SCE Yönetim</div>
                 {navExact({ href: '/panel/yonetim', label: 'Şirketler ve paketler', icon: 'crown', show: () => true })}
+                {nav({ href: '/panel/yonetim/teklifler', label: 'Teklif talepleri', icon: 'phone', show: () => true })}
                 {nav({ href: '/panel/yonetim/uyeler', label: 'Tüm üyeler', icon: 'users', show: () => true })}
                 {nav({ href: '/panel/yonetim/finans', label: 'Gelir ve gider', icon: 'wallet', show: () => true })}
                 {nav({ href: '/panel/yonetim/talepler', label: 'Şifre talepleri', icon: 'key', show: () => true })}
