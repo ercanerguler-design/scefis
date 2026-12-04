@@ -1,0 +1,139 @@
+-- SCE FİŞ — Neon PostgreSQL şeması
+-- Tekrar çalıştırılabilir (idempotent): `npm run db:migrate`
+
+do $$ begin
+  create type app_role as enum ('company_admin', 'regional_manager', 'station_manager', 'employee');
+exception when duplicate_object then null; end $$;
+
+do $$ begin
+  create type receipt_type as enum ('fuel', 'expense', 'other');
+exception when duplicate_object then null; end $$;
+
+-- submitted: personel kaydetti · pending_review: şüpheli (olası mükerrer) · approved / rejected: yönetici kararı
+do $$ begin
+  create type receipt_status as enum ('submitted', 'pending_review', 'approved', 'rejected');
+exception when duplicate_object then null; end $$;
+
+create table if not exists users (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  password_hash text not null,
+  full_name text not null,
+  phone text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  tax_number text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists stations (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id),
+  name text not null,
+  code text,
+  address text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  unique (company_id, code),
+  unique (company_id, id)
+);
+
+create table if not exists memberships (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id),
+  user_id uuid not null references users(id),
+  role app_role not null,
+  created_at timestamptz not null default now(),
+  unique (company_id, user_id)
+);
+
+create table if not exists station_members (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null,
+  station_id uuid not null,
+  user_id uuid not null references users(id),
+  created_at timestamptz not null default now(),
+  unique (station_id, user_id),
+  foreign key (company_id, station_id) references stations(company_id, id)
+);
+
+create table if not exists receipts (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id),
+  station_id uuid not null,
+  uploaded_by uuid not null references users(id),
+
+  receipt_type receipt_type not null,
+  status receipt_status not null default 'submitted',
+  source text not null default 'ocr',          -- ocr | qr | manual
+
+  receipt_number text,
+  vendor_name text,
+  vendor_tax_number text,
+  vehicle_plate text,
+
+  fuel_type text,
+  fuel_liters numeric(14,3),
+  unit_price numeric(14,4),
+
+  receipt_date timestamptz,
+  tax_amount numeric(14,2),
+  total_amount numeric(14,2),
+  currency char(3) not null default 'TRY',
+
+  ocr_text text,
+  qr_payload text,
+  ocr_confidence numeric(5,4),
+  image_sha256 text,
+  idempotency_key uuid not null,
+  possible_duplicate_of uuid references receipts(id),
+
+  approved_by uuid references users(id),
+  approved_at timestamptz,
+  rejection_reason text,
+
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+
+  foreign key (company_id, station_id) references stations(company_id, id),
+  unique (uploaded_by, idempotency_key)
+);
+
+-- Aynı fotoğraf aynı şirkette iki kez yüklenemez
+create unique index if not exists ux_receipts_image
+  on receipts(company_id, image_sha256) where image_sha256 is not null;
+
+create index if not exists idx_receipts_company_date on receipts(company_id, receipt_date);
+create index if not exists idx_receipts_station_date on receipts(station_id, receipt_date);
+create index if not exists idx_receipts_status on receipts(company_id, status);
+create index if not exists idx_receipts_dupe on receipts(company_id, receipt_number, total_amount);
+
+-- Fotoğraflar MVP'de Neon içinde (bytea, ~150 KB/fiş) özel olarak saklanır.
+-- Hacim büyüyünce Vercel Blob / S3'e taşınabilir; tablo yapısı buna uygun.
+create table if not exists receipt_images (
+  id uuid primary key default gen_random_uuid(),
+  receipt_id uuid not null references receipts(id) on delete cascade,
+  content_type text not null default 'image/jpeg',
+  size_bytes integer not null,
+  data bytea not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_receipt_images_receipt on receipt_images(receipt_id);
+
+create table if not exists audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references companies(id),
+  user_id uuid references users(id),
+  action text not null,
+  entity_type text not null,
+  entity_id uuid,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_audit_company_date on audit_logs(company_id, created_at);

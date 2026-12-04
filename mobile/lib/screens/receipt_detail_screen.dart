@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+
+import '../core/app_state.dart';
+import '../core/format.dart';
+import '../core/models.dart';
+import '../core/theme.dart';
+import '../widgets/common.dart';
+import 'receipt_form_screen.dart';
+
+class ReceiptDetailScreen extends StatefulWidget {
+  final String id;
+  const ReceiptDetailScreen({super.key, required this.id});
+
+  @override
+  State<ReceiptDetailScreen> createState() => _ReceiptDetailScreenState();
+}
+
+class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
+  Receipt? _r;
+  String? _error;
+  bool _busy = false;
+  bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await app.api.get('/api/receipts/${widget.id}');
+      if (mounted) setState(() => _r = Receipt.fromJson(d['receipt'] as Map<String, dynamic>));
+    } catch (e) {
+      if (mounted) setState(() => _error = app.errorText(e));
+    }
+  }
+
+  Future<void> _setStatus(String status) async {
+    String? reason;
+    if (status == 'rejected') {
+      final c = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Fişi reddet'),
+          content: TextField(controller: c, decoration: const InputDecoration(labelText: 'Ret nedeni (ör. mükerrer)')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reddet')),
+          ],
+        ),
+      );
+      reason = c.text.trim();
+      c.dispose();
+      if (ok != true) return;
+    }
+    setState(() => _busy = true);
+    try {
+      final d = await app.api.patch('/api/receipts/${widget.id}', {
+        'status': status,
+        if (reason != null && reason.isNotEmpty) 'rejection_reason': reason,
+      });
+      if (!mounted) return;
+      setState(() {
+        _r = Receipt.fromJson(d['receipt'] as Map<String, dynamic>);
+        _changed = true;
+      });
+      showSnack(context, 'Durum: ${_r!.statusLabel}');
+    } catch (e) {
+      if (mounted) showSnack(context, app.errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _edit() async {
+    final res = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => ReceiptFormScreen.edit(existing: _r!)));
+    if (res != null) {
+      _changed = true;
+      _load();
+    }
+  }
+
+  Widget _row(String k, String? v) => v == null || v.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(width: 130, child: Text(k, style: const TextStyle(color: Brand.muted))),
+              Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
+            ],
+          ),
+        );
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _r;
+    final me = app.me!;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(_changed);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Fiş detayı'),
+          actions: [
+            if (r != null &&
+                ((me.isManager && r.status != 'approved') ||
+                    (!me.isManager && r.uploadedBy == me.userId && (r.status == 'submitted' || r.status == 'pending_review'))))
+              IconButton(tooltip: 'Düzelt', onPressed: _busy ? null : _edit, icon: const Icon(Icons.edit_outlined)),
+          ],
+        ),
+        body: r == null
+            ? Center(child: _error != null ? Text(_error!, style: const TextStyle(color: Brand.red)) : const CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Builder(builder: (context) {
+                    final img = NetworkImage(app.api.uri('/api/receipts/${r.id}/image').toString(),
+                        headers: app.api.authHeaders);
+                    return GestureDetector(
+                      onTap: () => showFullImage(context, img),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image(
+                          image: img,
+                          height: 240,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              const SizedBox(height: 80, child: Center(child: Text('Fotoğraf yüklenemedi'))),
+                        ),
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(fmtMoney(r.totalAmount),
+                            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Brand.navy)),
+                      ),
+                      StatusChip(status: r.status, label: r.statusLabel),
+                    ],
+                  ),
+                  if (r.possibleDuplicateOf != null)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Row(children: [
+                        Icon(Icons.warning_amber_rounded, color: Brand.orange),
+                        SizedBox(width: 6),
+                        Expanded(child: Text('Aynı fiş numarası ve tutarla başka bir kayıt var (olası mükerrer).')),
+                      ]),
+                    ),
+                  if (r.rejectionReason != null) _row('Ret nedeni', r.rejectionReason),
+                  const Divider(height: 28),
+                  _row('Tür', r.typeLabel),
+                  _row('Fiş tarihi', r.receiptDate == null ? null : fmtDateTime(r.receiptDate!)),
+                  _row('Fiş no', r.receiptNumber),
+                  _row('Firma', r.vendorName),
+                  _row('VKN / TCKN', r.vendorTaxNumber),
+                  _row('Plaka', r.vehiclePlate),
+                  _row('Yakıt', r.fuelType),
+                  _row('Litre', r.fuelLiters == null ? null : '${fmtNumber(r.fuelLiters, decimals: 3)} L'),
+                  _row('Birim fiyat', r.unitPrice == null ? null : '${fmtNumber(r.unitPrice, decimals: 2)} ₺'),
+                  _row('KDV', r.taxAmount == null ? null : fmtMoney(r.taxAmount)),
+                  _row('İstasyon', r.stationName),
+                  _row('Ekleyen', r.uploaderName),
+                  _row('Kayıt zamanı', fmtDateTime(r.createdAt)),
+                  _row('Kaynak', r.source.toUpperCase()),
+                  if (me.isManager) ...[
+                    const SizedBox(height: 20),
+                    if (r.status != 'approved')
+                      FilledButton.icon(
+                        onPressed: _busy ? null : () => _setStatus('approved'),
+                        style: FilledButton.styleFrom(backgroundColor: Brand.green, minimumSize: const Size.fromHeight(48)),
+                        icon: const Icon(Icons.verified_outlined),
+                        label: const Text('Onayla'),
+                      ),
+                    const SizedBox(height: 8),
+                    if (r.status != 'rejected' && r.status != 'approved')
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _setStatus('rejected'),
+                        style: OutlinedButton.styleFrom(foregroundColor: Brand.red, minimumSize: const Size.fromHeight(48)),
+                        icon: const Icon(Icons.block),
+                        label: const Text('Reddet'),
+                      ),
+                    if (r.status == 'approved' || r.status == 'rejected')
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _setStatus('submitted'),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                        icon: const Icon(Icons.undo),
+                        label: Text(r.status == 'approved' ? 'Onayı geri al' : 'Reddi geri al'),
+                      ),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+}
