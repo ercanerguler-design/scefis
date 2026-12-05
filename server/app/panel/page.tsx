@@ -10,7 +10,7 @@ import { api, money, num } from '@/lib/client';
 interface Daily {
   series: { day: string; count: number; total: number; fuel: number }[];
   by_station: { name: string; count: number; total: number }[];
-  totals: { all_count: number; all_total: number; pending: number; approved: number; submitted: number; rejected: number };
+  totals: { all_count: number; all_total: number; pending: number; flagged: number; slips: number; approved: number; submitted: number; rejected: number };
 }
 interface Stats { today: { total_count: number; fuel_count: number; expense_count: number; total_amount: number }; recent: Receipt[] }
 
@@ -71,7 +71,15 @@ export default function Overview() {
         <div className="kpi">
           <div className="lbl"><Icon name="clock" size={16} /> Kontrol bekleyen</div>
           <div className="val" style={{ color: (daily?.totals.pending ?? 0) > 0 ? '#b8650a' : undefined }}>{num(daily?.totals.pending)}</div>
-          <div className="hint"><Link href="/panel/fisler?status=pending_review" style={{ color: '#0e8f99' }}>İncele →</Link></div>
+          <div className="hint">
+            <Link href="/panel/fisler?status=pending_review" style={{ color: '#0e8f99' }}>İncele →</Link>
+            {(daily?.totals.flagged ?? 0) > 0 && (
+              <>
+                {' · '}
+                <Link href="/panel/fisler?flagged=1" style={{ color: '#b3261e', fontWeight: 700 }}>⚠ {daily!.totals.flagged} şüpheli</Link>
+              </>
+            )}
+          </div>
         </div>
         <div className="kpi">
           <div className="lbl"><Icon name="shield" size={16} /> Toplam arşiv</div>

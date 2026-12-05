@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 // Basit çizgi ikonlar (site + panel)
 export const iconPaths = {
@@ -42,6 +42,9 @@ export const iconPaths = {
   trash: <><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
   pin: <><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>,
+  refresh: <><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" /></>,
+  alert: <><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 17h.01" /></>,
+  car: <><path d="M5 17h14M3 17v-4l2-5a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 8l2 5v4h-2" /><circle cx="7" cy="17" r="2" /><circle cx="17" cy="17" r="2" /></>,
   lock: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
 } satisfies Record<string, ReactNode>;
 
@@ -65,20 +68,37 @@ export function Icon({ name, size = 20, color }: { name: IconName; size?: number
   );
 }
 
-/** SCE INNOVATION logosu (mavi S-C, turuncu E). light: koyu zeminde S-C beyaz olur. */
+/**
+ * SCE INNOVATION logosu: mavi S ve C üstte tek bantla E'ye bağlanır, S'nin alt çubuğu ve E'nin
+ * orta/alt çubukları turuncu. C'nin kıvrımı S'yi ince bir boşlukla keser (maske: her zeminde doğru).
+ * light: koyu zeminde mavi kısımlar beyaz olur.
+ */
+export const SCE_BLUE = '#1e78c2';
+export const SCE_ORANGE = '#f5a52a';
 export function SceMark({ height = 24, light = false }: { height?: number; light?: boolean }) {
-  const blue = light ? '#ffffff' : '#1f6fc5';
+  const blue = light ? '#ffffff' : SCE_BLUE;
+  const id = useId().replace(/:/g, '');
   return (
-    <svg height={height} width={(height * 150) / 80} viewBox="0 0 150 80" role="img" aria-label="SCE">
-      <g fill="none" stroke={blue} strokeWidth={12}>
-        <path d="M46 16 H22 a12 12 0 0 0 0 24 H32 a12 12 0 0 1 0 24 H6" />
-        <path d="M96 16 H78 a24 24 0 0 0 0 48 H96" />
+    <svg height={height} width={(height * 394) / 192} viewBox="48 166 394 192" role="img" aria-label="SCE">
+      <defs>
+        <mask id={`sce-cut-${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="500" height="500">
+          <rect width="500" height="500" fill="#fff" />
+          <path d="M295 186.5 A75.5 75.5 0 0 0 295 337.5" stroke="#000" strokeWidth={51} fill="none" clipPath={`url(#sce-below-${id})`} />
+        </mask>
+        <clipPath id={`sce-below-${id}`}>
+          <rect x="0" y="206" width="500" height="300" />
+        </clipPath>
+      </defs>
+      <g fill="none" strokeWidth={37}>
+        <g mask={`url(#sce-cut-${id})`}>
+          <path stroke={blue} d="M440 186.5 H107 A38.5 38.5 0 0 0 107 263.5 H160 A37 37 0 0 1 197 300.5" />
+          <path stroke={SCE_ORANGE} d="M197 300.5 A37 37 0 0 1 160 337.5 H58" />
+        </g>
+        <path stroke={blue} d="M440 186.5 H295 A75.5 75.5 0 0 0 295 337.5 H322" />
       </g>
-      <g fill="#f5a524">
-        <rect x="84" y="10" width="56" height="12" />
-        <rect x="96" y="34" width="44" height="12" />
-        <rect x="84" y="58" width="56" height="12" />
-      </g>
+      <rect x="106" y="168" width="334" height="37" fill={blue} />
+      <rect x="330" y="245" width="110" height="37" fill={SCE_ORANGE} />
+      <rect x="330" y="319" width="110" height="37" fill={SCE_ORANGE} />
     </svg>
   );
 }
@@ -88,7 +108,7 @@ export function Logo({ size = 22, light = false }: { size?: number; light?: bool
     <span className="logo" style={{ fontSize: size, color: light ? '#fff' : undefined, display: 'inline-flex', alignItems: 'center', gap: size * 0.4 }}>
       <SceMark height={Math.round(size * 1.15)} light={light} />
       <span style={{ fontWeight: 800, letterSpacing: '.02em' }}>
-        <span className="accent" style={{ color: '#f5a524' }}>FİŞ</span>
+        <span className="accent" style={{ color: SCE_ORANGE }}>FİŞ</span>
       </span>
     </span>
   );

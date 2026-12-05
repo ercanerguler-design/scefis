@@ -92,7 +92,7 @@ export default function Home() {
             <div className="phone-wrap" aria-hidden="true">
               <div className="float-card fc-1">
                 <div className="ic" style={{ background: 'rgba(30,158,90,.12)', color: '#1E9E5A' }}><Icon name="check" size={18} /></div>
-                <div><b>Fiş okundu</b><span>Toplam 2.486,00 ₺ · KDV 414,33 ₺</span></div>
+                <div><b>Yapay zekâ doğruladı</b><span>Toplam 2.486,00 ₺ · KDV 414,33 ₺</span></div>
               </div>
               <div className="phone">
                 <div className="screen">
@@ -118,7 +118,7 @@ export default function Home() {
               </div>
               <div className="float-card fc-2">
                 <div className="ic" style={{ background: '#eefafb', color: '#0e8f99' }}><Icon name="sheet" size={18} /></div>
-                <div><b>Excel hazır</b><span>6 sayfa · tüm şubeler</span></div>
+                <div><b>Excel hazır</b><span>muhasebe dahil · tüm şubeler</span></div>
               </div>
             </div>
           </div>

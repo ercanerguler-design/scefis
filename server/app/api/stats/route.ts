@@ -31,6 +31,13 @@ export const GET = handle(async (req: Request) => {
   const scope2 = receiptScope(ctx, { ...filters, status: 'pending_review' }, p2);
   const [pending] = await query(`select count(*)::int as c from receipts r where ${scope2}`, p2);
 
+  const p4: unknown[] = [];
+  const scope4 = receiptScope(ctx, { ...filters, flagged: true }, p4);
+  const [flagged] = await query(
+    `select count(*)::int as c from receipts r where ${scope4} and r.status in ('submitted', 'pending_review')`,
+    p4,
+  );
+
   const p3: unknown[] = [];
   const scope3 = receiptScope(ctx, filters, p3);
   const recent = await query(`${RECEIPT_SELECT} where ${scope3} order by r.created_at desc limit 5`, p3);
@@ -46,6 +53,7 @@ export const GET = handle(async (req: Request) => {
     batch,
     today: t,
     pending_review: pending.c,
+    flagged: flagged.c,
     recent: recent.map(receiptDto),
   });
 });

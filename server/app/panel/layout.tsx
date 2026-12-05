@@ -13,6 +13,7 @@ interface Item { href: string; label: string; icon: IconName; show: (me: Me) => 
 const ITEMS: Item[] = [
   { href: '/panel', label: 'Genel bakış', icon: 'home', show: () => true },
   { href: '/panel/fisler', label: 'Fişler', icon: 'receipt', show: () => true, badge: true },
+  { href: '/panel/araclar', label: 'Araçlar', icon: 'car', show: (m) => m.role !== 'employee' },
   { href: '/panel/raporlar', label: 'Excel raporları', icon: 'sheet', show: () => true },
   { href: '/panel/istasyonlar', label: 'İstasyonlar', icon: 'store', show: (m) => m.role === 'company_admin' },
   { href: '/panel/kullanicilar', label: 'Kullanıcılar', icon: 'users', show: (m) => m.role === 'company_admin' },

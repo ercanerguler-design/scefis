@@ -15,12 +15,16 @@ export default function ReceiptsPage() {
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
-  const [f, setF] = useState({ q: '', type: '', status: '', station_id: '', from: '', to: '' });
+  const [f, setF] = useState({ q: '', type: '', doc_kind: '', status: '', flagged: '', station_id: '', from: '', to: '', plate: '' });
   const [q, setQ] = useState('');
 
   useEffect(() => {
-    const s = new URLSearchParams(location.search).get('status');
+    const sp = new URLSearchParams(location.search);
+    const s = sp.get('status');
     if (s) setF((x) => ({ ...x, status: s }));
+    if (sp.get('flagged') === '1') setF((x) => ({ ...x, flagged: '1' }));
+    const pl = sp.get('plate');
+    if (pl) setF((x) => ({ ...x, plate: pl }));
   }, []);
 
   useEffect(() => {
@@ -70,6 +74,12 @@ export default function ReceiptsPage() {
           <option value="expense">Gider</option>
           <option value="other">Diğer</option>
         </select>
+        <select className="select" value={f.doc_kind} onChange={set('doc_kind')}>
+          <option value="">Tüm belgeler</option>
+          <option value="receipt">Fiş</option>
+          <option value="invoice">Fatura</option>
+          <option value="slip">Banka slibi</option>
+        </select>
         <select className="select" value={f.status} onChange={set('status')}>
           <option value="">Tüm durumlar</option>
           <option value="pending_review">Kontrol bekleyen</option>
@@ -82,6 +92,18 @@ export default function ReceiptsPage() {
             <option value="">Tüm istasyonlar</option>
             {me.stations.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
+        )}
+        <button
+          className={`btn btn-sm ${f.flagged ? 'btn-primary' : 'btn-ghost'}`}
+          onClick={() => setF({ ...f, flagged: f.flagged ? '' : '1' })}
+          title="Uyarı verilen (şüpheli) fişler"
+        >
+          <Icon name="alert" size={15} /> Şüpheli
+        </button>
+        {f.plate && (
+          <button className="btn btn-ghost btn-sm" onClick={() => setF({ ...f, plate: '' })} title="Plaka filtresini kaldır">
+            Plaka: {f.plate} ✕
+          </button>
         )}
         <input className="input" type="date" value={f.from} onChange={set('from')} title="Başlangıç" />
         <input className="input" type="date" value={f.to} onChange={set('to')} title="Bitiş" />

@@ -1,6 +1,13 @@
 # SCE FİŞ — Tara. Topla. Raporla.
 
-**SCE INNOVATION** dijital fiş toplama platformu. Personel fişi telefonla tarar; uygulama fişi cihazda okur (OCR + e-Arşiv QR) ve doğru istasyona kaydeder. Yönetici tüm şubelerin fişlerini web panelinden onaylar ve tek Excel dosyasında indirir.
+**SCE INNOVATION** dijital fiş toplama platformu. Personel fişi telefonla tarar; uygulama fişi cihazda anında okur (OCR + e-Arşiv QR), sunucuda **yapay zekâ (Claude)** fotoğrafı yeniden okuyup eksik/yanlış alanları düzeltir ve şüpheli fişleri işaretler. Yönetici tüm şubelerin fişlerini web panelinden onaylar ve tek Excel dosyasında (muhasebe sayfası dahil) indirir.
+
+**1.4.0 ile gelenler**
+- **Yapay zekâ okuması:** fiş, fatura ve banka slibi; eksik tutar, plaka, yakıt türü, fişin altındaki **banka adı / kart son 4 hane / onay kodu**. Personelin elle düzelttiği alan değiştirilmez, fark yöneticiye uyarı olur.
+- **Şüpheli fiş uyarıları:** yapay zekâ–kayıt farkı, litre × fiyat tutarsızlığı, aynı plakaya 6 saatte ikinci dolum, yüksek litre, litre fiyatı sapması, KDV/tarih hataları. Panelde "Şüpheli" filtresi; yüksek önemli uyarılı fiş "Kontrol bekliyor"a düşer.
+- **Araçlar** sayfası (plaka bazında yakıt) ve **Muhasebe / Araç Özeti / Banka Slipleri / Şüpheli Fişler** Excel sayfaları.
+- **Günlük özet e-postası** (Vercel Cron, her akşam 20:00) şirket yöneticisine.
+- Gerçek SCE logosu (web, favicon, uygulama, simge, kılavuz).
 
 📘 **Kullanım kılavuzu (PDF):** [docs/SCE-FIS-Kullanim-Kilavuzu.pdf](docs/SCE-FIS-Kullanim-Kilavuzu.pdf)
 
@@ -58,7 +65,9 @@ npm run db:migrate          # server/.env.local içindeki DATABASE_URL'e uygular
    - `RESEND_API_KEY` → Resend anahtarı (şifre yenileme e-postaları ve SCE bildirimleri)
    - `RESEND_FROM` → `SCE FİŞ <noreply@scegrup.com>` (scegrup.com Resend'de doğrulanmış)
    - `APP_URL` → `https://scefis.vercel.app` (e-postadaki bağlantılar bu adrese gider)
-   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.3.0`
+   - (isteğe bağlı) `APK_VERSION` → sitede gösterilen sürüm, ör. `1.4.0`
+   - `ANTHROPIC_API_KEY` → yapay zekâ okuması (Claude). Yoksa okuma atlanır; telefon okuması ve uyarılar yine çalışır. Fiş fotoğrafları okunmak üzere Anthropic'e gönderilir (KVKK aydınlatma metnine eklenmeli)
+   - `CRON_SECRET` → günlük özet e-postası (`/api/cron/daily`, `vercel.json` ile her gün 17:00 UTC) için rastgele bir değer
    - (isteğe bağlı) `SCE_NOTIFY_EMAIL` → bildirimlerin gideceği adres (varsayılan `sce@scegrup.com`)
 5. **Settings → Deployment Protection → Vercel Authentication: Disabled.** Açık kalırsa ziyaretçiler siteyi göremez.
 6. **Deploy.** Kontrol: `https://scefis.vercel.app/api/health` → `{"ok":true}`. Ayar eksikse burada hangi değişkenin eksik olduğu yazar.
@@ -72,8 +81,8 @@ Kendi alan adınızı (ör. `scefis.com`) Vercel → **Settings → Domains** il
   ```bash
   cd mobile
   flutter build apk --release --split-per-abi --target-platform android-arm64 \
-    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.3.0 \
-    --build-name 1.3.0 --build-number 4
+    --dart-define=API_URL=https://scefis.vercel.app --dart-define=APP_VERSION=1.4.0 \
+    --build-name 1.4.0 --build-number 5
   ```
   Çıkan `app-arm64-v8a-release.apk` dosyasını `server/public/sce-fis.apk` üzerine kopyalayın, commit + push. Vercel otomatik yayınlar.
 - **İmza anahtarı (`keys/sce-fis.keystore`) hep aynı olmalı.** Anahtar değişirse telefonlar güncellemeyi kuramaz.
@@ -129,8 +138,10 @@ npm install
 export DATABASE_URL=pglite://./.pglite        # .env.local'daki Neon adresini ezer
 npm run db:migrate
 npm run create-company -- --company "Test" --name "Test" --email a@test.com --password Sifre1234 --super
-npm run build && npm start                    # http://localhost:3000
-BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 MAIL_OUTBOX_FILE=./outbox.jsonl npm run test:e2e   # 125 test (sunucu da MAIL_OUTBOX_FILE ile başlatılır)
+npm run build
+AI_MOCK=1 CRON_SECRET=test-cron MAIL_OUTBOX_FILE=./outbox.jsonl npm start   # http://localhost:3000
+BASE_URL=http://localhost:3000 ADMIN_EMAIL=a@test.com ADMIN_PASSWORD=Sifre1234 MAIL_OUTBOX_FILE=./outbox.jsonl AI_MOCK=1 CRON_SECRET=test-cron npm run test:e2e   # 169 test
+# AI_MOCK=1: yapay zekâ çağrılmaz; test fotoğraflarına gömülü "AIMOCK{...}ENDMOCK" sonucu kullanılır
 
 # Mobil
 cd mobile
@@ -149,7 +160,11 @@ Android derlemesi **JDK 21** ister. Proje yolunda Türkçe karakter varsa (ör. 
 | `GET /api/me` · `POST /api/me/password` | Oturum bilgisi, şifre değiştirme |
 | `GET/POST /api/stations` · `PATCH /api/stations/:id` | İstasyonlar |
 | `GET/POST /api/users` · `PATCH /api/users/:id` | Kullanıcılar |
-| `GET/POST /api/receipts` · `GET/PATCH /api/receipts/:id` · `/image` | Fişler (idempotent yükleme, mükerrer kontrolü) |
+| `GET/POST /api/receipts` · `GET/PATCH/DELETE /api/receipts/:id` · `/image` | Fişler (idempotent yükleme, mükerrer kontrolü; `?flagged=1`, `doc_kind`, `plate` filtreleri) |
+| `POST /api/receipts/:id/ai` | Yapay zekâ ile yeniden okuma |
+| `GET/POST/DELETE /api/receipts/batch` | Toplama sepeti |
+| `GET /api/reports/vehicles` | Plaka bazında yakıt raporu |
+| `GET /api/cron/daily` | Günlük özet e-postası (Bearer `CRON_SECRET`) |
 | `GET /api/stats` · `/api/stats/daily` | Özetler |
 | `POST /api/exports` | Excel (10 dk geçerli indirme bağlantısı) |
 | `/api/admin/*` | Şirketler, üyeler, gelir-gider, şifre talepleri (süper yönetici) |
@@ -159,5 +174,4 @@ Android derlemesi **JDK 21** ister. Proje yolunda Türkçe karakter varsa (ör. 
 - Şifre sıfırlama e-postası otomatik gitmiyor; talep panele düşer, SCE yeni şifre verir. (Sonra: e-posta servisi.)
 - Paket limitleri bilgi amaçlı; ödeme altyapısı (iyzico/PayTR) sonraki adım.
 - iOS için Apple Developer hesabı + macOS gerekir; kod hazır.
-- Uygulama ikonu varsayılan; logo hazır olunca eklenecek.
 - SCE Fiş fişlerin dijital arşivi ve raporudur; resmi e-belgelerin yerine geçmez. Plaka/VKN için KVKK aydınlatma metni hazırlanmalı.

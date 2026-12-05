@@ -1,7 +1,11 @@
 import { audit, query, tx, type Row } from '@/lib/db';
 import { handle, HttpError, isUuid, oneOf, optDate, optNum, optStr, readJson } from '@/lib/http';
 import { isManager, requireAuth, type Ctx } from '@/lib/auth';
-import { receiptDto, receiptScope, RECEIPT_SELECT, REVIEW_STATUSES, RECEIPT_TYPES } from '@/lib/receipts';
+import {
+  DOC_KINDS, PAYMENT_METHODS, receiptDto, receiptScope, RECEIPT_SELECT, REVIEW_STATUSES, RECEIPT_TYPES,
+} from '@/lib/receipts';
+import { normalizePlate, refreshFlags } from '@/lib/review';
+import { normalizeBank } from '@/lib/banks';
 import { unlinkDuplicates } from '@/lib/purge';
 
 export const runtime = 'nodejs';
@@ -31,6 +35,7 @@ export const GET = handle(async (req: Request, { params }: P) => {
 const EDITABLE = [
   'receipt_type', 'receipt_number', 'vendor_name', 'vendor_tax_number', 'vehicle_plate', 'fuel_type',
   'fuel_liters', 'unit_price', 'receipt_date', 'tax_amount', 'total_amount', 'station_id',
+  'doc_kind', 'payment_method', 'bank_name', 'card_last4', 'approval_code',
 ] as const;
 
 /**
@@ -57,7 +62,20 @@ export const PATCH = handle(async (req: Request, { params }: P) => {
       case 'fuel_liters': case 'unit_price': case 'tax_amount': case 'total_amount':
         changes[k] = optNum(v, k); break;
       case 'receipt_date': changes[k] = optDate(v, 'Fiş tarihi'); break;
-      case 'vehicle_plate': changes[k] = optStr(v, 'Plaka', 20)?.toUpperCase() ?? null; break;
+      case 'vehicle_plate': {
+        const p = optStr(v, 'Plaka', 20);
+        changes[k] = p ? normalizePlate(p) ?? p.toUpperCase().replace(/\s+/g, ' ') : null;
+        break;
+      }
+      case 'bank_name': changes[k] = normalizeBank(optStr(v, 'Banka', 80)); break;
+      case 'doc_kind': changes[k] = oneOf(v, DOC_KINDS, 'Belge türü'); break;
+      case 'payment_method': changes[k] = v === null || v === '' ? null : oneOf(v, PAYMENT_METHODS, 'Ödeme'); break;
+      case 'card_last4': {
+        const c = optStr(v, 'Kart son 4 hane', 4);
+        if (c && !/^\d{4}$/.test(c)) throw new HttpError(400, 'Kart son 4 hane 4 rakam olmalı');
+        changes[k] = c;
+        break;
+      }
       default: changes[k] = optStr(v, k, 200);
     }
   }
@@ -114,6 +132,7 @@ export const PATCH = handle(async (req: Request, { params }: P) => {
       status_from: current.status,
       status_to: newStatus ?? current.status,
     });
+    if (hasFieldChanges) await refreshFlags(q, id);
   });
 
   return Response.json({ receipt: receiptDto(await findVisible(ctx, id)) });

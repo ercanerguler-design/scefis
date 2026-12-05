@@ -22,6 +22,7 @@ async function drafts(userId: string, companyId: string) {
 const summary = (rows: Record<string, unknown>[]) => ({
   count: rows.length,
   total: Math.round(rows.reduce((s, r) => s + Number(r.total_amount ?? 0), 0) * 100) / 100,
+  slips: rows.filter((r) => r.doc_kind === 'slip').length,
 });
 
 /** Sepetteki fişler ve toplam */
@@ -48,11 +49,13 @@ export const POST = handle(async (req: Request) => {
   const res = await tx(async (q) => {
     const { rows } = await q.query(
       `update receipts
-          set status = (case when possible_duplicate_of is not null then 'pending_review' else 'submitted' end)::receipt_status,
+          set status = (case when possible_duplicate_of is not null
+                                 or exists (select 1 from jsonb_array_elements(flags) x where x->>'level' = 'danger')
+                            then 'pending_review' else 'submitted' end)::receipt_status,
               submitted_at = now(), updated_at = now()
         where uploaded_by = $1 and company_id = $2 and status = 'draft'
           and ($3::uuid[] is null or id = any($3::uuid[]))
-        returning id, total_amount, status`,
+        returning id, total_amount, status, doc_kind`,
       [ctx.userId, ctx.companyId, ids],
     );
     if (!rows.length) throw new HttpError(400, 'Sepette onaya gönderilecek fiş yok');
@@ -75,7 +78,7 @@ export const DELETE = handle(async (req: Request) => {
   const ids = idsFrom(b);
   const res = await tx(async (q) => {
     const { rows } = await q.query(
-      `select id, total_amount from receipts
+      `select id, total_amount, doc_kind from receipts
         where uploaded_by = $1 and company_id = $2 and status = 'draft'
           and ($3::uuid[] is null or id = any($3::uuid[]))`,
       [ctx.userId, ctx.companyId, ids],

@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { usePanel, isManager } from './PanelContext';
-import { api, authedImage, dt, money, num, STATUS_LABELS, TYPE_LABELS } from '@/lib/client';
+import { api, authedImage, DOC_KIND_LABELS, dt, money, num, PAYMENT_LABELS, STATUS_LABELS, TYPE_LABELS } from '@/lib/client';
+
+export interface Flag { code: string; level: 'info' | 'warn' | 'danger'; message: string }
+export interface AiChange { field: string; label: string; from: unknown; to: unknown; applied: boolean }
 
 export interface Receipt {
   id: string;
@@ -29,6 +32,40 @@ export interface Receipt {
   approved_at: string | null;
   created_at: string;
   ocr_text?: string | null;
+  doc_kind: 'receipt' | 'invoice' | 'slip';
+  payment_method: string | null;
+  bank_name: string | null;
+  card_last4: string | null;
+  approval_code: string | null;
+  matched_receipt_id: string | null;
+  matched_slip_id: string | null;
+  ai_status: 'pending' | 'done' | 'error' | 'skipped' | null;
+  ai_at: string | null;
+  ai_changes: AiChange[];
+  ai_confidence: string | null;
+  flags: Flag[];
+}
+
+const warnings = (r: Receipt) => (r.flags ?? []).filter((f) => f.level !== 'info');
+
+/** Yapay zekâ okuma durumu rozeti */
+export function AiBadge({ r }: { r: Receipt }) {
+  if (r.ai_status === 'pending') return <span className="chip chip-ai">Yapay zekâ okuyor…</span>;
+  if (r.ai_status === 'error') return <span className="chip chip-ai-err">Yapay zekâ okuyamadı</span>;
+  if (r.ai_status !== 'done') return null;
+  const fixed = (r.ai_changes ?? []).filter((c) => c.applied).length;
+  return <span className="chip chip-ai-ok">{fixed ? `✓ Yapay zekâ ${fixed} alanı düzeltti` : '✓ Yapay zekâ doğruladı'}</span>;
+}
+
+function fmtVal(field: string, v: unknown) {
+  if (v === null || v === undefined || v === '') return '—';
+  if (['total_amount', 'tax_amount', 'unit_price'].includes(field)) return money(Number(v));
+  if (field === 'fuel_liters') return `${num(Number(v), 3)} L`;
+  if (field === 'receipt_date') return dt(String(v));
+  if (field === 'doc_kind') return DOC_KIND_LABELS[String(v)] ?? String(v);
+  if (field === 'payment_method') return PAYMENT_LABELS[String(v)] ?? String(v);
+  if (field === 'receipt_type') return TYPE_LABELS[String(v)] ?? String(v);
+  return String(v);
 }
 
 export function StatusChip({ status }: { status: string }) {
@@ -41,14 +78,23 @@ export function ReceiptRow({ r, onOpen }: { r: Receipt; onOpen: (id: string) => 
       <td style={{ whiteSpace: 'nowrap' }}>{dt(r.receipt_date ?? r.created_at)}</td>
       <td>
         <div className="strong">{r.vendor_name ?? `${TYPE_LABELS[r.receipt_type]} fişi`}</div>
-        <div className="muted">{[r.receipt_number && `No ${r.receipt_number}`, r.vehicle_plate].filter(Boolean).join(' · ') || '—'}</div>
+        <div className="muted">
+          {[r.receipt_number && `No ${r.receipt_number}`, r.vehicle_plate, r.bank_name].filter(Boolean).join(' · ') || '—'}
+        </div>
       </td>
-      <td><span className={`type-dot ${r.receipt_type}`}>{TYPE_LABELS[r.receipt_type]}</span></td>
+      <td>
+        <span className={`type-dot ${r.receipt_type}`}>{TYPE_LABELS[r.receipt_type]}</span>
+        {r.doc_kind && r.doc_kind !== 'receipt' && <div className="muted" style={{ marginTop: 3 }}>{DOC_KIND_LABELS[r.doc_kind]}</div>}
+      </td>
       <td>{r.station_name}</td>
       <td>{r.uploader_name}</td>
       <td>
         <StatusChip status={r.status} />
-        {r.possible_duplicate_of && r.status === 'pending_review' && <div className="muted" style={{ marginTop: 3 }}>Olası mükerrer</div>}
+        {warnings(r).length > 0 && (
+          <div className={`flag-mini ${warnings(r).some((f) => f.level === 'danger') ? 'danger' : ''}`} title={warnings(r).map((f) => f.message).join('\n')}>
+            ⚠ {warnings(r).length} uyarı
+          </div>
+        )}
       </td>
       <td className="n strong">{money(r.total_amount)}</td>
     </tr>
@@ -130,6 +176,10 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
     if (!r) return;
     setEdit({
       receipt_type: r.receipt_type,
+      doc_kind: r.doc_kind ?? 'receipt',
+      payment_method: r.payment_method ?? '',
+      bank_name: r.bank_name ?? '',
+      card_last4: r.card_last4 ?? '',
       receipt_date: toInput(r.receipt_date),
       receipt_number: r.receipt_number ?? '',
       vendor_name: r.vendor_name ?? '',
@@ -149,6 +199,10 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
     patch(
       {
         receipt_type: edit.receipt_type,
+        doc_kind: edit.doc_kind,
+        payment_method: edit.payment_method || null,
+        bank_name: edit.bank_name,
+        card_last4: edit.card_last4,
         receipt_date: edit.receipt_date ? `${edit.receipt_date}:00+03:00` : null,
         receipt_number: edit.receipt_number,
         vendor_name: edit.vendor_name,
@@ -169,6 +223,29 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
   const canEdit = r && (manager ? r.status !== 'approved' : r.uploaded_by === me.user.id && ['draft', 'submitted', 'pending_review'].includes(r.status));
   const canDelete = r && (draft ? r.uploaded_by === me.user.id : manager && r.status !== 'approved');
   const review = manager && !draft;
+
+  async function reread() {
+    setBusy(true);
+    try {
+      const d = await api<{ receipt: Receipt }>(`/api/receipts/${id}/ai`, { method: 'POST' });
+      setR(d.receipt);
+      toast('Yapay zekâ fişi yeniden okudu');
+      onChanged();
+    } catch (e) {
+      toast((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Yapay zekâ okuması sürüyorsa birkaç saniyede bir yenile
+  useEffect(() => {
+    if (r?.ai_status !== 'pending') return;
+    const t = setTimeout(() => {
+      api<{ receipt: Receipt }>(`/api/receipts/${id}`).then((d) => setR(d.receipt)).catch(() => {});
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [r, id]);
   const F = (label: string, k: string, type = 'text') => (
     <div className="field">
       <label>{label}</label>
@@ -188,13 +265,23 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
             <div className="empty">Yükleniyor…</div>
           ) : edit ? (
             <>
-              <div className="field">
-                <label>Tür</label>
-                <select className="select" value={edit.receipt_type} onChange={(e) => setEdit({ ...edit, receipt_type: e.target.value })}>
-                  <option value="fuel">Akaryakıt</option>
-                  <option value="expense">Gider</option>
-                  <option value="other">Diğer</option>
-                </select>
+              <div className="row2">
+                <div className="field">
+                  <label>Belge</label>
+                  <select className="select" value={edit.doc_kind} onChange={(e) => setEdit({ ...edit, doc_kind: e.target.value })}>
+                    <option value="receipt">Fiş</option>
+                    <option value="invoice">Fatura</option>
+                    <option value="slip">Banka slibi</option>
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Tür</label>
+                  <select className="select" value={edit.receipt_type} onChange={(e) => setEdit({ ...edit, receipt_type: e.target.value })}>
+                    <option value="fuel">Akaryakıt</option>
+                    <option value="expense">Gider</option>
+                    <option value="other">Diğer</option>
+                  </select>
+                </div>
               </div>
               <div className="row2">{F('Fiş tarihi', 'receipt_date', 'datetime-local')}{F('Fiş no', 'receipt_number')}</div>
               {F('Firma', 'vendor_name')}
@@ -204,6 +291,19 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
               )}
               <div className="row2">{F('KDV (₺)', 'tax_amount')}{F('Genel toplam (₺)', 'total_amount')}</div>
               {edit.receipt_type === 'fuel' && F('Birim fiyat (₺)', 'unit_price')}
+              <div className="row2">
+                <div className="field">
+                  <label>Ödeme</label>
+                  <select className="select" value={edit.payment_method} onChange={(e) => setEdit({ ...edit, payment_method: e.target.value })}>
+                    <option value="">Belirtilmedi</option>
+                    <option value="cash">Nakit</option>
+                    <option value="card">Kart</option>
+                    <option value="mixed">Nakit + kart</option>
+                  </select>
+                </div>
+                {F('Banka', 'bank_name')}
+              </div>
+              {F('Kart son 4 hane', 'card_last4')}
               <div className="actions-row" style={{ justifyContent: 'flex-end' }}>
                 <button className="btn btn-ghost" onClick={() => setEdit(null)} disabled={busy}>Vazgeç</button>
                 <button className="btn btn-primary" onClick={saveEdit} disabled={busy}>Kaydet</button>
@@ -218,27 +318,59 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
                 <div className="big-amount">{money(r.total_amount)}</div>
                 <StatusChip status={r.status} />
               </div>
-              {r.possible_duplicate_of && (
-                <div className="alert alert-err" style={{ marginTop: 12, background: '#fff4e5', color: '#8a4a07', borderColor: '#f6dcb5' }}>
-                  Aynı fiş numarası ve tutarla başka bir kayıt var (olası mükerrer).
-                </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                {r.doc_kind !== 'receipt' && <span className="chip chip-doc">{DOC_KIND_LABELS[r.doc_kind]}</span>}
+                <AiBadge r={r} />
+              </div>
+              {(r.flags ?? []).length > 0 && (
+                <ul className="flag-list">
+                  {r.flags.map((f) => (
+                    <li key={f.code} className={`flag flag-${f.level}`}>{f.message}</li>
+                  ))}
+                </ul>
+              )}
+              {(r.ai_changes ?? []).some((c) => c.applied) && (
+                <details className="ai-changes" open>
+                  <summary>Yapay zekânın düzelttiği alanlar</summary>
+                  <table>
+                    <tbody>
+                      {r.ai_changes.filter((c) => c.applied).map((c) => (
+                        <tr key={c.field}>
+                          <td>{c.label}</td>
+                          <td className="muted"><s>{fmtVal(c.field, c.from)}</s></td>
+                          <td className="strong">{fmtVal(c.field, c.to)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
               )}
               {r.rejection_reason && <div className="alert alert-err" style={{ marginTop: 12 }}>Ret nedeni: {r.rejection_reason}</div>}
               <dl className="dl">
+                <dt>Belge</dt><dd>{DOC_KIND_LABELS[r.doc_kind] ?? 'Fiş'}</dd>
                 <dt>Tür</dt><dd>{TYPE_LABELS[r.receipt_type]}</dd>
                 <dt>Fiş tarihi</dt><dd>{dt(r.receipt_date)}</dd>
                 <dt>Fiş no</dt><dd>{r.receipt_number ?? '—'}</dd>
                 <dt>Firma</dt><dd>{r.vendor_name ?? '—'}</dd>
                 <dt>VKN / TCKN</dt><dd>{r.vendor_tax_number ?? '—'}</dd>
+                {(r.receipt_type === 'fuel' || r.vehicle_plate) && (<><dt>Plaka</dt><dd>{r.vehicle_plate ?? '—'}</dd></>)}
                 {r.receipt_type === 'fuel' && (
                   <>
-                    <dt>Plaka</dt><dd>{r.vehicle_plate ?? '—'}</dd>
                     <dt>Yakıt</dt><dd>{r.fuel_type ?? '—'}</dd>
                     <dt>Litre</dt><dd>{r.fuel_liters !== null ? `${num(r.fuel_liters, 3)} L` : '—'}</dd>
                     <dt>Birim fiyat</dt><dd>{r.unit_price !== null ? money(r.unit_price) : '—'}</dd>
                   </>
                 )}
                 <dt>KDV</dt><dd>{money(r.tax_amount)}</dd>
+                <dt>Ödeme</dt><dd>{r.payment_method ? PAYMENT_LABELS[r.payment_method] : '—'}</dd>
+                {(r.bank_name || r.card_last4) && (
+                  <>
+                    <dt>Banka</dt>
+                    <dd>{[r.bank_name, r.card_last4 && `**** ${r.card_last4}`, r.approval_code && `Onay ${r.approval_code}`].filter(Boolean).join(' · ')}</dd>
+                  </>
+                )}
+                {r.matched_receipt_id && (<><dt>Eşleşen fiş</dt><dd>Bu slip bir fişle eşleşti</dd></>)}
+                {r.matched_slip_id && (<><dt>Banka slibi</dt><dd>Eşleşen slip var ✓</dd></>)}
                 <dt>İstasyon</dt><dd>{r.station_name}</dd>
                 <dt>Ekleyen</dt><dd>{r.uploader_name}</dd>
                 <dt>Kayıt zamanı</dt><dd>{dt(r.created_at)}</dd>
@@ -259,6 +391,11 @@ export function ReceiptDrawer({ id, onClose, onChanged }: { id: string; onClose:
                   </button>
                 )}
                 {canEdit && <button className="btn btn-ghost" disabled={busy} onClick={startEdit}><Icon name="edit" size={16} /> Düzelt</button>}
+                {canEdit && r.ai_status !== 'skipped' && (
+                  <button className="btn btn-ghost" disabled={busy || r.ai_status === 'pending'} onClick={reread}>
+                    <Icon name="refresh" size={16} /> Yeniden oku
+                  </button>
+                )}
                 {canDelete && <button className="btn btn-ghost" style={{ color: '#b3261e' }} disabled={busy} onClick={remove}><Icon name="trash" size={16} /> Sil</button>}
               </div>
               {draft && <div className="alert alert-info" style={{ marginTop: 12 }}>Bu fiş sepette; mobil uygulamadan “Onaya gönder” denince yöneticiye düşer.</div>}

@@ -87,6 +87,15 @@ class Receipt {
   final String? rejectionReason;
   final DateTime createdAt;
   final String? ocrText;
+  final String docKind; // receipt | invoice | slip
+  final String? paymentMethod;
+  final String? bankName;
+  final String? cardLast4;
+  final String? approvalCode;
+  final String? aiStatus; // pending | done | error | skipped
+  final List<AiChange> aiChanges;
+  final List<ReceiptFlag> flags;
+  final bool hasMatchedSlip;
 
   Receipt({
     required this.id,
@@ -111,7 +120,25 @@ class Receipt {
     this.rejectionReason,
     required this.createdAt,
     this.ocrText,
+    this.docKind = 'receipt',
+    this.paymentMethod,
+    this.bankName,
+    this.cardLast4,
+    this.approvalCode,
+    this.aiStatus,
+    this.aiChanges = const [],
+    this.flags = const [],
+    this.hasMatchedSlip = false,
   });
+
+  String get docKindLabel => docKindLabels[docKind] ?? 'Fiş';
+  String? get paymentLabel => paymentLabels[paymentMethod];
+
+  /// Uyarı (bilgi notları hariç)
+  List<ReceiptFlag> get warnings => flags.where((f) => f.level != 'info').toList();
+
+  /// Yapay zekânın düzelttiği alan sayısı
+  int get aiFixed => aiChanges.where((c) => c.applied).length;
 
   String get typeLabel => receiptTypeLabels[receiptType] ?? receiptType;
   String get statusLabel => receiptStatusLabels[status] ?? status;
@@ -140,5 +167,42 @@ class Receipt {
         rejectionReason: j['rejection_reason'] as String?,
         createdAt: fromIsoToTr(j['created_at'] as String?) ?? DateTime.now(),
         ocrText: j['ocr_text'] as String?,
+        docKind: (j['doc_kind'] ?? 'receipt') as String,
+        paymentMethod: j['payment_method'] as String?,
+        bankName: j['bank_name'] as String?,
+        cardLast4: j['card_last4'] as String?,
+        approvalCode: j['approval_code'] as String?,
+        aiStatus: j['ai_status'] as String?,
+        aiChanges: ((j['ai_changes'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(AiChange.fromJson)
+            .toList(),
+        flags: ((j['flags'] as List?) ?? const []).whereType<Map<String, dynamic>>().map(ReceiptFlag.fromJson).toList(),
+        hasMatchedSlip: j['matched_slip_id'] != null || j['matched_receipt_id'] != null,
       );
+}
+
+const docKindLabels = {'receipt': 'Fiş', 'invoice': 'Fatura', 'slip': 'Banka slibi'};
+const paymentLabels = {'cash': 'Nakit', 'card': 'Kart', 'mixed': 'Nakit + kart'};
+
+/// Şüpheli fiş uyarısı (sunucu hesaplar)
+class ReceiptFlag {
+  final String code;
+  final String level; // info | warn | danger
+  final String message;
+  ReceiptFlag(this.code, this.level, this.message);
+  factory ReceiptFlag.fromJson(Map<String, dynamic> j) =>
+      ReceiptFlag((j['code'] ?? '') as String, (j['level'] ?? 'info') as String, (j['message'] ?? '') as String);
+}
+
+/// Yapay zekânın okuduğu ve kayıttakinden farklı olan alan
+class AiChange {
+  final String field;
+  final String label;
+  final dynamic from;
+  final dynamic to;
+  final bool applied;
+  AiChange(this.field, this.label, this.from, this.to, this.applied);
+  factory AiChange.fromJson(Map<String, dynamic> j) =>
+      AiChange((j['field'] ?? '') as String, (j['label'] ?? '') as String, j['from'], j['to'], j['applied'] == true);
 }

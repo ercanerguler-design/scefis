@@ -22,6 +22,37 @@ class ParsedReceipt {
   double? liters;
   double? unitPrice;
 
+  /// receipt | invoice | slip
+  String docKind = 'receipt';
+
+  /// cash | card | mixed (bilinmiyorsa null)
+  String? paymentMethod;
+
+  /// Fişin altındaki POS bölümünde yazan banka
+  String? bankName;
+  String? cardLast4;
+  String? approvalCode;
+
+  /// Sunucuya giden "telefonun okuduğu" değerler: personelin elle düzelttiği alanları ayırmak için
+  Map<String, dynamic> toOcrFields() => {
+        'receipt_type': receiptType,
+        'doc_kind': docKind,
+        'receipt_number': receiptNumber,
+        'vendor_name': vendorName,
+        'vendor_tax_number': vendorTaxNumber,
+        'vehicle_plate': vehiclePlate,
+        'fuel_type': fuelType,
+        'fuel_liters': liters,
+        'unit_price': unitPrice,
+        'receipt_date': date == null ? null : toIsoTr(date!),
+        'tax_amount': tax,
+        'total_amount': total,
+        'payment_method': paymentMethod,
+        'bank_name': bankName,
+        'card_last4': cardLast4,
+        'approval_code': approvalCode,
+      };
+
   /// Kritik alanların bulunma oranı (0–1)
   double get confidence {
     final found = [total, date, receiptNumber, vendorName].where((e) => e != null).length;
@@ -36,6 +67,7 @@ class ParsedReceipt {
     total = q.total ?? total;
     tax = q.tax ?? tax;
     qrPayload = q.qrPayload;
+    if (q.docKind == 'invoice') docKind = 'invoice';
     if (q.total != null) source = 'qr';
   }
 }
@@ -306,13 +338,24 @@ ParsedReceipt parseReceiptText(String text) {
     }
   }
 
-  // --- Akaryakıt ---
-  if (RegExp(r'MOTORIN|DIZEL|DIESEL|EURODIESEL').hasMatch(all)) {
+  // --- Akaryakıt (marka ürün adları dahil) ---
+  final motorin = RegExp(r'MOTORIN|DIZEL|DIESEL|EURODIESEL|EURO\s*DIZEL|ULTRA\s*FORCE\s*D|OPTIMUM\s*D|PRIMO\s*D|EXCELLIUM\s*D|MAXIMA\s*D');
+  final benzin = RegExp(r'KURSUNSUZ|BENZIN|\b95\s*OKTAN|\b97\s*OKTAN|EXCELLIUM\s*95|V/?MAX\s*K');
+  final lpg = RegExp(r'\bLPG\b|OTOGAZ|AUTOGAS|AUTO\s*GAZ');
+  final m1 = motorin.hasMatch(all), b1 = benzin.hasMatch(all);
+  if (m1 && b1) {
+    // ikisi de geçiyorsa: litre satırına yakın olan (yoksa motorin)
+    final qtyLine = lines.indexWhere((l) => RegExp(r'\d[.,]\d{1,3}\s*(?:LT|LITRE|L)\b').hasMatch(l));
+    final near = qtyLine < 0 ? '' : lines.sublist((qtyLine - 1).clamp(0, lines.length), (qtyLine + 2).clamp(0, lines.length)).join(' ');
+    p.fuelType = benzin.hasMatch(near) && !motorin.hasMatch(near) ? 'Benzin' : 'Motorin';
+  } else if (m1) {
     p.fuelType = 'Motorin';
-  } else if (RegExp(r'KURSUNSUZ|BENZIN|\b95\s*OKTAN').hasMatch(all)) {
+  } else if (b1) {
     p.fuelType = 'Benzin';
-  } else if (RegExp(r'\bLPG\b|OTOGAZ').hasMatch(all)) {
+  } else if (lpg.hasMatch(all)) {
     p.fuelType = 'LPG';
+  } else if (RegExp(r'ADBLUE|AD\s*BLUE').hasMatch(all)) {
+    p.fuelType = 'AdBlue';
   }
   final qty = RegExp(r'(\d{1,4}[.,]\d{1,3})\s*(?:LT|LITRE|L)\b\.?\s*[X\*×]\s*\*?\s*(\d{1,4}[.,]\d{1,4})').firstMatch(all);
   if (qty != null) {
@@ -345,19 +388,111 @@ ParsedReceipt parseReceiptText(String text) {
   }
   if (p.fuelType != null || p.liters != null) p.receiptType = 'fuel';
 
-  // --- Plaka (yalnızca "PLAKA" etiketiyle; yanlış eşleşmeyi önlemek için) ---
-  final plateRe = RegExp(r'(?<!\d)(0[1-9]|[1-7]\d|8[01])\s*([A-Z]{1,3})\s*(\d{2,4})(?!\d)');
+  // --- Plaka: önce etiketli ("PLAKA", "ARAC", "PLK"), yoksa tek başına basılmış açık plaka satırı ---
+  final plateRe = RegExp(r'(?<![\dA-Z])(0[1-9]|[1-7]\d|8[01])\s*([A-Z]{1,3})\s*(\d{2,4})(?![\dA-Z])');
+  final plateLabel = RegExp(r'PLAKA|PLK\b|ARAC\s*(?:NO|PLAKA)?|TASIT');
   for (var i = 0; i < lines.length; i++) {
-    if (!lines[i].contains('PLAKA')) continue;
-    final after = lines[i].substring(lines[i].indexOf('PLAKA') + 5);
+    final lm = plateLabel.firstMatch(lines[i]);
+    if (lm == null) continue;
+    final after = lines[i].substring(lm.end);
     final m = plateRe.firstMatch(after) ?? (i + 1 < lines.length ? plateRe.firstMatch(lines[i + 1]) : null);
     if (m != null) {
       p.vehiclePlate = '${m.group(1)} ${m.group(2)} ${m.group(3)}';
       break;
     }
   }
+  if (p.vehiclePlate == null && p.receiptType == 'fuel') {
+    final strict = RegExp(r'^\W*(0[1-9]|[1-7]\d|8[01])\s+([A-Z]{1,3})\s+(\d{2,4})\W*$');
+    for (final l in lines) {
+      final m = strict.firstMatch(l);
+      if (m != null) {
+        p.vehiclePlate = '${m.group(1)} ${m.group(2)} ${m.group(3)}';
+        break;
+      }
+    }
+  }
+
+  _readPayment(p, lines, all);
+
+  // --- Belge türü ---
+  if (RegExp(r'E-?ARSIV\s*FATURA|E-?FATURA|\bFATURA\s*(?:NO|TARIHI)|SATIS\s*FATURASI').hasMatch(all) && !all.contains('BILGI FISI')) {
+    p.docKind = 'invoice';
+  } else if (p.bankName != null && !RegExp(r'\bKDV|TOPKDV|FIS\s*NO').hasMatch(all) && RegExp(r'\bSATIS\b|SALE').hasMatch(all)) {
+    p.docKind = 'slip';
+  }
 
   return p;
+}
+
+/// Banka adları (OCR metni sadeleştirilmiş: Türkçe harfsiz, büyük harf). Katılım bankaları önce.
+final List<(String, RegExp)> _banks = [
+  ('Türkiye Finans', RegExp(r'TURKIYE\s*FINANS')),
+  ('Vakıf Katılım', RegExp(r'VAKIF\s*KATILIM')),
+  ('Ziraat Katılım', RegExp(r'ZIRAAT\s*KATILIM')),
+  ('Emlak Katılım', RegExp(r'EMLAK\s*KATILIM')),
+  ('Garanti BBVA', RegExp(r'GARANTI|BBVA|BONUS\s*CARD')),
+  ('İş Bankası', RegExp(r'IS\s*BANK|ISBANK|T\.\s*IS\b|TURKIYE\s*IS\b|MAXIMUM\s*KART')),
+  ('Ziraat Bankası', RegExp(r'ZIRAAT|BANKKART')),
+  ('Yapı Kredi', RegExp(r'YAPI\s*KREDI|\bYKB\b|WORLD\s*CARD')),
+  ('Akbank', RegExp(r'AKBANK|AXESS|\bWINGS\b')),
+  ('QNB', RegExp(r'\bQNB|FINANSBANK|CARDFINANS')),
+  ('Halkbank', RegExp(r'HALK\s*BANK|PARAF')),
+  ('VakıfBank', RegExp(r'VAKIF\s*BANK|VAKIFLAR')),
+  ('Denizbank', RegExp(r'DENIZ\s*BANK')),
+  ('TEB', RegExp(r'\bTEB\b|TURK\s*EKONOMI')),
+  ('ING', RegExp(r'\bING\s*BANK|\bING\b')),
+  ('Kuveyt Türk', RegExp(r'KUVEYT')),
+  ('Albaraka', RegExp(r'ALBARAKA')),
+  ('Şekerbank', RegExp(r'SEKERBANK')),
+  ('Odeabank', RegExp(r'ODEA\s*BANK|ODEABANK')),
+  ('Enpara', RegExp(r'ENPARA')),
+  ('Fibabanka', RegExp(r'FIBA\s*BANK|FIBABANKA')),
+  ('HSBC', RegExp(r'HSBC')),
+  ('Burgan Bank', RegExp(r'BURGAN')),
+  ('Anadolubank', RegExp(r'ANADOLU\s*BANK')),
+];
+
+/// Fişin altındaki POS / banka bölümü: banka adı, kart son 4 hane, onay kodu, ödeme şekli.
+/// Üstteki işyeri unvanı banka sanılmasın diye ilk 3 satıra bakılmaz.
+void _readPayment(ParsedReceipt p, List<String> lines, String all) {
+  for (var i = lines.length - 1; i >= 3; i--) {
+    for (final (name, re) in _banks) {
+      if (re.hasMatch(lines[i])) {
+        p.bankName = name;
+        break;
+      }
+    }
+    if (p.bankName != null) break;
+  }
+  // Yalnızca banka slibinde (KDV yok, SATIŞ var) banka adı en üsttedir
+  if (p.bankName == null && !RegExp(r'\bKDV|TOPKDV').hasMatch(all) && RegExp(r'\bSATIS\b|SALE').hasMatch(all)) {
+    for (final l in lines) {
+      for (final (name, re) in _banks) {
+        if (re.hasMatch(l)) {
+          p.bankName = name;
+          break;
+        }
+      }
+      if (p.bankName != null) break;
+    }
+  }
+  final card = RegExp(r'(?:\*{2,}|X{3,}|#{2,})[\s*X#]*(\d{4})(?!\d)').firstMatch(all);
+  if (card != null) p.cardLast4 = card.group(1);
+  final appr = RegExp(r'(?:ONAY\s*(?:KODU|NO)|PROV(?:IZYON)?\.?\s*(?:KODU|NO)?|AUTH(?:\s*CODE)?)\s*[:.]?\s*([A-Z0-9]{4,8})\b')
+      .firstMatch(all);
+  if (appr != null && RegExp(r'\d').hasMatch(appr.group(1)!)) p.approvalCode = appr.group(1);
+
+  final hasCard = p.bankName != null ||
+      p.cardLast4 != null ||
+      RegExp(r'KRED[I1]\s*KART|BANKA\s*KART|\bPOS\b|TEMASSIZ|KART\s*ILE|\bKART\b').hasMatch(all);
+  // NAKİT satırında sıfırdan büyük tutar varsa nakit ödeme vardır
+  var hasCash = false;
+  for (final l in lines) {
+    if (!RegExp(r'(?<![A-Z])NAKIT(?![A-Z])').hasMatch(l)) continue;
+    final v = _lastAmount(l);
+    if (v == null || v > 0) hasCash = true;
+  }
+  p.paymentMethod = hasCard && hasCash ? 'mixed' : hasCard ? 'card' : hasCash ? 'cash' : null;
 }
 
 /// e-Arşiv / e-Fatura QR kodu (GİB JSON biçimi). Tanınmayan QR'da yalnızca ham içerik saklanır.
@@ -383,6 +518,8 @@ ParsedReceipt parseQr(String payload) {
   double? n(String? v) => v == null ? null : double.tryParse(v.replaceAll(',', '.'));
 
   p.vendorTaxNumber = s('vkntckn');
+  // GİB e-Arşiv / e-Fatura karekodunda ETTN bulunur
+  if (s('ettn') != null || s('senaryo') != null) p.docKind = 'invoice';
   p.receiptNumber = s('no');
   final tarih = s('tarih');
   if (tarih != null) {

@@ -194,6 +194,192 @@ ok((await api(`/api/receipts/${d4.data.receipt.id}`, { token: empTok, method: 'D
 ok((await api(`/api/receipts/${d3.data.receipt.id}`, { token: mgrTok, method: 'DELETE' })).status === 200, 'yönetici onaylanmamış fişi siler');
 ok((await api(`/api/receipts/${r1.data.receipt.id}`, { token: admin, method: 'DELETE' })).status === 409, 'onaylı fiş silinemez');
 
+// --- Yapay zekâ okuması (AI_MOCK=1: fotoğrafa gömülü sonuç), banka bilgisi, uyarılar, araçlar ---
+if (process.env.AI_MOCK === '1') {
+  const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const at = (hh) => `${today}T${hh}:00+03:00`;
+  const aiBase = {
+    doc_kind: 'receipt', vendor_name: null, vendor_tax_number: null, receipt_number: null, date: null, time: null,
+    total: null, tax_total: null, payment_method: 'unknown', bank_name: null, card_last4: null, approval_code: null,
+    is_fuel: false, fuel_type: null, liters: null, unit_price: null, vehicle_plate: null, confidence: 'high',
+    unreadable: [], note: null,
+  };
+  const mockJpeg = (ai) =>
+    Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0]), randomBytes(1500),
+      Buffer.from(`AIMOCK${ai === 'ERROR' ? 'ERROR' : JSON.stringify({ ...aiBase, ...ai })}ENDMOCK`, 'utf8'), randomBytes(500),
+    ]).toString('base64');
+  const waitAi = async (id, token = admin) => {
+    for (let i = 0; i < 60; i++) {
+      const r = await api(`/api/receipts/${id}`, { token });
+      if (r.data.receipt && r.data.receipt.ai_status !== 'pending') return r.data.receipt;
+      await new Promise((res) => setTimeout(res, 250));
+    }
+    throw new Error('yapay zekâ okuması bitmedi');
+  };
+  const post = (body, token = admin) =>
+    api('/api/receipts', { token, method: 'POST', body: { station_id: st1, idempotency_key: randomUUID(), source: 'ocr', ...body } });
+
+  // 1) Telefon toplamı eksik okudu, plaka/banka/yakıt okuyamadı → yapay zekâ düzeltir ve tamamlar
+  const phone = { receipt_type: 'fuel', receipt_number: `AI1${run}`, vendor_name: 'Opet Akaryakıt', total_amount: 248.6, tax_amount: null, fuel_type: null, vehicle_plate: null, receipt_date: at('09:10') };
+  const a1 = await post({
+    ...phone, ocr_fields: phone,
+    image_base64: mockJpeg({
+      receipt_number: `AI1${run}`, vendor_name: 'Opet Akaryakıt', total: 2486, tax_total: 414.33, is_fuel: true, fuel_type: 'Motorin',
+      liters: 45.2, unit_price: 55, vehicle_plate: '06abc123', payment_method: 'card', bank_name: 'T. IS BANKASI A.S.',
+      card_last4: '4321', approval_code: '123456',
+    }),
+  });
+  ok(a1.status === 201 && a1.data.receipt.ai_status === 'pending', 'fiş kaydedildi, yapay zekâ okuması arka planda başladı');
+  const a1r = await waitAi(a1.data.receipt.id);
+  ok(a1r.ai_status === 'done', 'yapay zekâ okuması tamamlandı');
+  ok(a1r.total_amount === 2486, `eksik okunan toplam düzeltildi: ${a1r.total_amount}`);
+  ok(a1r.vehicle_plate === '06 ABC 123' && a1r.fuel_type === 'Motorin' && a1r.fuel_liters === 45.2 && a1r.unit_price === 55, 'plaka, yakıt türü, litre, birim fiyat dolduruldu');
+  ok(a1r.bank_name === 'İş Bankası' && a1r.card_last4 === '4321' && a1r.approval_code === '123456' && a1r.payment_method === 'card', 'fişin altındaki banka bilgisi okundu (İş Bankası ****4321)');
+  ok(a1r.tax_amount === 414.33, 'KDV dolduruldu');
+  ok(a1r.ai_changes.some((c) => c.field === 'total_amount' && c.applied && c.from === 248.6), 'düzeltme kaydı tutuldu (248,60 → 2.486,00)');
+  ok(!a1r.flags.some((f) => f.level !== 'info'), 'tutarlı fişte uyarı yok');
+
+  // 2) Personel toplamı elle değiştirdi → personelin değeri kalır, fark yöneticiye uyarı olur
+  const a2 = await post({
+    receipt_type: 'expense', receipt_number: `AI2${run}`, vendor_name: 'Market', total_amount: 1500, receipt_date: at('09:20'),
+    ocr_fields: { total_amount: 1400, vendor_name: 'Market' },
+    image_base64: mockJpeg({ total: 1450, vendor_name: 'Market', receipt_number: `AI2${run}` }),
+  });
+  const a2r = await waitAi(a2.data.receipt.id);
+  ok(a2r.total_amount === 1500, 'personelin elle girdiği tutar değiştirilmedi');
+  ok(a2r.flags.some((f) => f.code === 'ai_mismatch_total_amount' && f.level === 'danger'), 'yapay zekâ ile personel farkı yüksek önemli uyarı');
+  ok((await api('/api/receipts?flagged=1', { token: admin })).data.receipts.some((r) => r.id === a2r.id), '“Şüpheli” filtresi');
+  const a2fix = await api(`/api/receipts/${a2r.id}`, { token: admin, method: 'PATCH', body: { total_amount: 1450 } });
+  ok(a2fix.status === 200 && !a2fix.data.receipt.flags.some((f) => f.code === 'ai_mismatch_total_amount'), 'yönetici düzeltince uyarı kalkar');
+
+  // 3) Bulanık fotoğraf: yapay zekâ emin değil → dolu alanlara dokunmaz, boşları doldurur, uyarır
+  const a3 = await post({
+    receipt_type: 'expense', vendor_name: 'Kafe', total_amount: 90, receipt_date: at('09:30'), ocr_fields: { vendor_name: 'Kafe', total_amount: 90 },
+    image_base64: mockJpeg({ vendor_name: 'Kafeterya', total: 99, receipt_number: `AI3${run}`, confidence: 'low', note: 'fişin alt kısmı kesik' }),
+  });
+  const a3r = await waitAi(a3.data.receipt.id);
+  ok(a3r.vendor_name === 'Kafe' && a3r.total_amount === 90 && a3r.receipt_number === `AI3${run}`, 'düşük güvende yalnızca boş alanlar dolar');
+  ok(a3r.flags.some((f) => f.code === 'ai_low') && a3r.flags.some((f) => f.code === 'ai_note'), 'düşük güven ve not uyarısı');
+
+  // 4) Okuma hatası fişi bozmaz; yeniden okutulabilir
+  const a4 = await post({ receipt_type: 'expense', total_amount: 40, receipt_date: at('09:40'), image_base64: mockJpeg('ERROR') });
+  const a4r = await waitAi(a4.data.receipt.id);
+  ok(a4r.ai_status === 'error' && a4r.total_amount === 40, 'yapay zekâ hatasında fiş telefon okumasıyla kalır');
+  const re1 = await api(`/api/receipts/${a1r.id}/ai`, { token: admin, method: 'POST' });
+  ok(re1.status === 200 && re1.data.receipt.ai_status === 'done', 'yeniden okuma');
+  ok((await api(`/api/receipts/${a1r.id}/ai`, { token: empTok, method: 'POST' })).status === 404, 'personel başkasının fişini okutamaz');
+
+  // 5) Fatura
+  const inv = await post({
+    receipt_type: 'expense', total_amount: 11800, receipt_date: at('09:50'), ocr_fields: { total_amount: 11800 },
+    image_base64: mockJpeg({ doc_kind: 'invoice', vendor_name: 'ABC Yazılım A.Ş.', vendor_tax_number: '1234567890', receipt_number: 'GIB2026000000123', total: 11800, tax_total: 1966.67 }),
+  });
+  const invr = await waitAi(inv.data.receipt.id);
+  ok(invr.doc_kind === 'invoice' && invr.receipt_number === 'GIB2026000000123' && invr.vendor_tax_number === '1234567890', 'fatura okundu (belge türü, fatura no, VKN)');
+  const invList = await api('/api/receipts?doc_kind=invoice', { token: admin });
+  ok(invList.data.receipts.length >= 1 && invList.data.receipts.every((r) => r.doc_kind === 'invoice'), 'belge türü filtresi');
+
+  // 6) Şüpheli fiş kuralları
+  const bad = await post({
+    receipt_type: 'fuel', vehicle_plate: '34 XY 1234', fuel_type: 'Motorin', fuel_liters: 40, unit_price: 50, total_amount: 2600, tax_amount: 900,
+    receipt_date: at('10:00'), image_base64: mockJpeg({ total: 2600, is_fuel: true, fuel_type: 'Motorin', liters: 40, unit_price: 50 }),
+  });
+  const badr = await waitAi(bad.data.receipt.id);
+  const codes = badr.flags.map((f) => f.code);
+  ok(codes.includes('liters_price'), 'litre × birim fiyat toplamı tutmuyor uyarısı');
+  ok(codes.includes('tax_ratio'), 'KDV oranı yüksek uyarısı');
+  const again = await post({
+    receipt_type: 'fuel', vehicle_plate: '34xy1234', fuel_type: 'Motorin', fuel_liters: 30, unit_price: 50, total_amount: 1500,
+    receipt_date: at('11:30'), image_base64: mockJpeg({ total: 1500, is_fuel: true, liters: 30, unit_price: 50 }),
+  });
+  const againR = await waitAi(again.data.receipt.id);
+  ok(againR.vehicle_plate === '34 XY 1234' && againR.flags.some((f) => f.code === 'plate_repeat'), 'aynı plakaya 6 saat içinde ikinci dolum uyarısı');
+  const big = await post({ receipt_type: 'fuel', fuel_liters: 400, unit_price: 50, total_amount: 20000, receipt_date: at('10:10'), image_base64: mockJpeg({ total: 20000 }) });
+  const bigR = await waitAi(big.data.receipt.id);
+  ok(bigR.flags.some((f) => f.code === 'liters_high') && bigR.flags.some((f) => f.code === 'plate_missing'), 'yüksek litre ve plakasız akaryakıt uyarısı');
+
+  // 7) Sepetten onaya: yüksek önemli uyarılı fiş "kontrol bekliyor"a düşer
+  const dz = await post({
+    receipt_type: 'expense', draft: true, total_amount: 500, receipt_date: at('10:20'), ocr_fields: { total_amount: 450 },
+    image_base64: mockJpeg({ total: 470 }),
+  }, empTok);
+  await waitAi(dz.data.receipt.id, empTok);
+  const dsub = await api('/api/receipts/batch', { token: empTok, method: 'POST', body: { ids: [dz.data.receipt.id] } });
+  ok(dsub.status === 200 && dsub.data.pending_review === 1, 'uyarılı fiş onaya gönderilince kontrol bekliyor');
+
+  // 8) Ayrı banka slibi okutulursa aynı tutardaki fişe banka bilgisini işler; toplamlara girer
+  const statsBefore = (await api('/api/stats', { token: admin })).data.today.total_amount;
+  const plain = await post({ receipt_type: 'expense', vendor_name: 'Lokanta', total_amount: 777.77, receipt_date: at('12:00'), image_base64: mockJpeg({ total: 777.77 }) });
+  await waitAi(plain.data.receipt.id);
+  const slip = await post({
+    receipt_type: 'expense', doc_kind: 'slip', total_amount: 777.77, receipt_date: at('12:01'),
+    image_base64: mockJpeg({ doc_kind: 'slip', total: 777.77, payment_method: 'card', bank_name: 'GARANTI BBVA', card_last4: '9876', approval_code: 'A1B2C3' }),
+  });
+  const slipR = await waitAi(slip.data.receipt.id);
+  ok(slipR.doc_kind === 'slip' && slipR.bank_name === 'Garanti BBVA' && slipR.matched_receipt_id === plain.data.receipt.id, 'banka slibi fişle eşleşti');
+  const plainR = (await api(`/api/receipts/${plain.data.receipt.id}`, { token: admin })).data.receipt;
+  ok(plainR.bank_name === 'Garanti BBVA' && plainR.card_last4 === '9876' && plainR.matched_slip_id === slipR.id, 'fişe slipteki banka bilgisi işlendi');
+  const statsAfter = (await api('/api/stats', { token: admin })).data.today.total_amount;
+  ok(Math.abs(statsAfter - statsBefore - 777.77 * 2) < 0.01, 'okutulan her belge (slip dahil) toplama girer');
+  ok((await api('/api/receipts', { token: admin, method: 'POST', body: { station_id: st1, idempotency_key: randomUUID(), receipt_type: 'expense', total_amount: 5, card_last4: '12a4', image_base64: fakeJpeg() } })).status === 400, 'kart son 4 hane doğrulaması');
+  const pb = await api(`/api/receipts/${plainR.id}`, { token: admin, method: 'PATCH', body: { bank_name: 'yapi kredi bankasi', payment_method: 'card' } });
+  ok(pb.status === 200 && pb.data.receipt.bank_name === 'Yapı Kredi', 'banka adı düzeltilince tek biçime getirilir');
+
+  // 9) Araç raporu
+  const veh = await api(`/api/reports/vehicles?from=${today}&to=${today}`, { token: admin });
+  const v1 = veh.data.vehicles?.find((v) => v.plate === '34 XY 1234');
+  ok(veh.status === 200 && v1 && v1.count === 2 && v1.liters === 70 && v1.total === 4100, `araç raporu: 34 XY 1234 → ${v1?.count} dolum, ${v1?.liters} L`);
+  ok(veh.data.vehicles.some((v) => v.plate === null), 'plakasız fişler ayrı satırda');
+  ok((await api('/api/reports/vehicles', { token: empTok })).status === 403, 'personel araç raporunu göremez');
+  ok((await api(`/api/receipts?plate=34XY1234`, { token: admin })).data.receipts.length === 2, 'plakaya göre fiş filtresi');
+
+  // 10) Excel: muhasebe, araç, slip ve şüpheli sayfaları
+  const ex2 = await api('/api/exports', { token: admin, method: 'POST', body: { from: today, to: today } });
+  const dl2 = await api(new URL(ex2.data.url).pathname + new URL(ex2.data.url).search);
+  const wb3 = new ExcelJS.Workbook();
+  await wb3.xlsx.load(dl2.data);
+  const n3 = wb3.worksheets.map((w) => w.name);
+  ok(['Muhasebe', 'Araç Özeti', 'Banka Slipleri', 'Şüpheli Fişler'].every((n) => n3.includes(n)), `yeni Excel sayfaları: ${n3.join(', ')}`);
+  const mh = wb3.getWorksheet('Muhasebe');
+  const hdr = mh.getRow(1).values.slice(1);
+  ok(['Matrah', 'KDV Oranı %', 'KDV', 'Toplam', 'Banka'].every((h) => hdr.includes(h)), 'muhasebe sütunları');
+  let found = false;
+  mh.eachRow((row) => {
+    const v = row.values;
+    if (v.includes('ABC Yazılım A.Ş.')) found = v.includes(9833.33) && v.includes(20) && v.includes('Fatura');
+  });
+  ok(found, 'faturanın matrahı ve KDV oranı (%20) hesaplandı');
+  const avs = wb3.getWorksheet('Araç Özeti');
+  let vrow = null;
+  avs.eachRow((row) => { if (row.values.includes('34 XY 1234')) vrow = row.values; });
+  ok(vrow && vrow.includes(2) && vrow.includes(70), 'araç özeti sayfası');
+  const sl = wb3.getWorksheet('Banka Slipleri');
+  let srow = null;
+  sl.eachRow((row) => { if (row.values.includes('Garanti BBVA')) srow = row.values; });
+  ok(srow && srow.some((x) => typeof x === 'string' && x.startsWith('Lokanta')), 'slip sayfasında eşleşen fiş');
+  ok(wb3.getWorksheet('Şüpheli Fişler').rowCount >= 3, 'şüpheli fişler sayfası');
+  const tf = wb3.getWorksheet('Tüm Fişler');
+  const th = tf.getRow(1).values;
+  const bankCol = th.indexOf('Banka');
+  let bankOk = false;
+  tf.eachRow((row) => { if (row.values[bankCol] === 'İş Bankası') bankOk = true; });
+  ok(bankOk, 'Tüm Fişler sayfasında banka sütunu');
+
+  // 11) Günlük özet e-postası (cron)
+  ok((await api('/api/cron/daily')).status === 401, 'cron gizli anahtarsız çalışmaz');
+  if (process.env.CRON_SECRET) {
+    const cron = await fetch(`${BASE}/api/cron/daily`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }).then((r) => r.json());
+    ok(cron.ok && cron.companies >= 1 && cron.mails >= 1, `günlük özet gönderildi (${cron.companies} şirket, ${cron.mails} e-posta)`);
+    const mail = await lastMailTo(ADMIN.email);
+    ok(mail && mail.subject.includes('günlük özet') && mail.html.includes('Kontrol edilmesi gereken'), 'özet e-postası şüpheli fişleri listeler');
+    const cron2 = await fetch(`${BASE}/api/cron/daily`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }).then((r) => r.json());
+    ok(cron2.ok && cron2.companies === 0, 'aynı gün ikinci kez gönderilmez');
+  }
+} else {
+  console.log('(yapay zekâ testleri atlandı: AI_MOCK=1 değil)');
+}
+
 // --- Yönetici: personel şifresi ve silme ---
 const tmp = await api('/api/users', { token: admin, method: 'POST', body: { full_name: 'Silinecek Personel', email: `sil.${run}@test.com`, password: 'sifre123', role: 'employee', station_ids: [st1] } });
 ok((await api(`/api/users/${tmp.data.user.id}`, { token: admin, method: 'PATCH', body: { password: 'yonetici99' } })).status === 200, 'yönetici personelin şifresini değiştirir');

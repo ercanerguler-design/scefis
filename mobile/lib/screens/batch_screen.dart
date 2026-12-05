@@ -26,6 +26,7 @@ class _BatchScreenState extends State<BatchScreen> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  Timer? _poll;
 
   @override
   void initState() {
@@ -33,8 +34,14 @@ class _BatchScreenState extends State<BatchScreen> {
     _load();
   }
 
-  Future<void> _load({bool sync = true}) async {
-    setState(() => _loading = true);
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool sync = true, bool quiet = false}) async {
+    if (!quiet) setState(() => _loading = true);
     if (sync) await app.syncQueue();
     try {
       final d = await app.api.get('/api/receipts/batch');
@@ -43,6 +50,11 @@ class _BatchScreenState extends State<BatchScreen> {
         _server = (d['receipts'] as List).map((e) => Receipt.fromJson(e as Map<String, dynamic>)).toList();
         _error = null;
       });
+      // Yapay zekâ okuması süren fiş varsa: düzeltilen tutarlar sepete yansısın diye sessizce yenile
+      _poll?.cancel();
+      if (_server.any((r) => r.aiStatus == 'pending')) {
+        _poll = Timer(const Duration(seconds: 4), () => _load(sync: false, quiet: true));
+      }
     } catch (e) {
       if (mounted) setState(() => _error = app.errorText(e));
     } finally {

@@ -49,6 +49,10 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
   final _unit = TextEditingController();
   final _tax = TextEditingController();
   final _total = TextEditingController();
+  final _bank = TextEditingController();
+  final _card = TextEditingController();
+  String _docKind = 'receipt';
+  String? _payment;
   final Set<String> _missing = {};
   bool _busy = false;
 
@@ -70,6 +74,10 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
       _unit.text = fmtInput(e.unitPrice);
       _tax.text = fmtInput(e.taxAmount);
       _total.text = fmtInput(e.totalAmount);
+      _docKind = e.docKind;
+      _payment = e.paymentMethod;
+      _bank.text = e.bankName ?? '';
+      _card.text = e.cardLast4 ?? '';
     } else {
       final p = widget.parsed!;
       _stationId = app.station!.id;
@@ -98,11 +106,15 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
     set(_unit, p.unitPrice == null ? null : fmtInput(p.unitPrice));
     set(_tax, p.tax == null ? null : fmtInput(p.tax));
     set(_total, p.total == null ? null : fmtInput(p.total));
+    set(_bank, p.bankName);
+    set(_card, p.cardLast4);
+    if (p.docKind != 'receipt') _docKind = p.docKind;
+    _payment = p.paymentMethod ?? _payment;
   }
 
   @override
   void dispose() {
-    for (final c in [_number, _vendor, _vkn, _plate, _fuel, _liters, _unit, _tax, _total]) {
+    for (final c in [_number, _vendor, _vkn, _plate, _fuel, _liters, _unit, _tax, _total, _bank, _card]) {
       c.dispose();
     }
     super.dispose();
@@ -160,12 +172,21 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
         'receipt_date': _date == null ? null : toIsoTr(_date!),
         'tax_amount': parseAmount(_tax.text),
         'total_amount': parseAmount(_total.text),
+        'doc_kind': _docKind,
+        'payment_method': _payment,
+        'bank_name': _s(_bank),
+        'card_last4': _s(_card),
       };
 
   Future<void> _save({bool next = false}) async {
     final f = _fields();
     if (f['total_amount'] == null) {
       showSnack(context, 'Genel toplam tutarını girin.', error: true);
+      return;
+    }
+    final card = f['card_last4'] as String?;
+    if (card != null && !RegExp(r'^\d{4}$').hasMatch(card)) {
+      showSnack(context, 'Kartın son 4 hanesini rakamla girin.', error: true);
       return;
     }
     setState(() => _busy = true);
@@ -187,6 +208,9 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
         'ocr_text': p.ocrText,
         'qr_payload': _qrPayload,
         'ocr_confidence': p.confidence,
+        // telefonun ilk okuduğu değerler: sunucudaki yapay zekâ, personelin elle düzelttiği alanı değiştirmez
+        'ocr_fields': p.toOcrFields(),
+        if (p.approvalCode != null) 'approval_code': p.approvalCode,
       };
       // Fiş önce telefona yazılır, yükleme arka planda yapılır: personel beklemeden sıradaki fişe geçer
       final res = await app.queue.submitInBackground(app.api, app.me!.userId, payload, widget.imagePath!);
@@ -329,6 +353,21 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
               onSelectionChanged: (s) => setState(() => _type = s.first),
             ),
           ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: const [
+                ButtonSegment(value: 'receipt', label: FittedBox(child: Text('Fiş'))),
+                ButtonSegment(value: 'invoice', label: FittedBox(child: Text('Fatura'))),
+                ButtonSegment(value: 'slip', label: FittedBox(child: Text('Banka slibi'))),
+              ],
+              selected: {_docKind},
+              onSelectionChanged: (s) => setState(() => _docKind = s.first),
+            ),
+          ),
           const SizedBox(height: 14),
           if (stations.length > 1)
             Padding(
@@ -376,6 +415,46 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
             ),
           ],
           _field('Toplam KDV', _tax, keyboard: money, suffix: '₺'),
+          // Ödeme: kartla ödendiyse fişin altındaki banka bölümü
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text('Ödeme:', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final e in paymentLabels.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: _payment == e.key,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (on) => setState(() => _payment = on ? e.key : null),
+                  ),
+              ],
+            ),
+          ),
+          if (_payment == 'card' || _payment == 'mixed' || _bank.text.isNotEmpty || _card.text.isNotEmpty)
+            Row(
+              children: [
+                Expanded(flex: 3, child: _field('Banka (fişin altında)', _bank, caps: TextCapitalization.words)),
+                const SizedBox(width: 12),
+                Expanded(flex: 2, child: _field('Kart son 4', _card, keyboard: TextInputType.number)),
+              ],
+            ),
+          if (!widget.isEdit)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.auto_awesome, size: 18, color: Brand.turquoise),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text('Fiş gönderilince yapay zekâ fotoğrafı yeniden okuyup tüm alanları kontrol eder.',
+                        style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+                  ),
+                ],
+              ),
+            ),
           if (!widget.isEdit && (widget.parsed?.ocrText ?? '').isNotEmpty)
             ExpansionTile(
               title: const Text('Okunan ham metin', style: TextStyle(fontSize: 14)),
@@ -383,32 +462,48 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
                 SelectableText(widget.parsed!.ocrText!, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
               ],
             ),
-          const SizedBox(height: 12),
-          if (widget.isEdit)
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _save(),
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              icon: _busy
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Icon(Icons.check),
-              label: const Text('Değişiklikleri kaydet'),
-            )
-          else ...[
-            FilledButton.icon(
-              onPressed: _busy ? null : () => _save(next: true),
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: const FittedBox(child: Text('Sepete ekle · sıradaki fiş')),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _save(),
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-              icon: const Icon(Icons.shopping_basket_outlined),
-              label: const FittedBox(child: Text('Sepete ekle ve bitir')),
-            ),
-          ],
+          const SizedBox(height: 8),
         ],
+      ),
+      // Butonlar ekranın altında sabit: aşağı kaydırmaya gerek yok
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            boxShadow: const [BoxShadow(color: Color(0x1A0B1F3A), blurRadius: 12, offset: Offset(0, -2))],
+          ),
+          child: widget.isEdit
+              ? FilledButton.icon(
+                  onPressed: _busy ? null : () => _save(),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                  icon: _busy
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.check),
+                  label: const Text('Değişiklikleri kaydet'),
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _busy ? null : () => _save(),
+                        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                        child: const FittedBox(child: Text('Ekle ve bitir')),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 3,
+                      child: FilledButton.icon(
+                        onPressed: _busy ? null : () => _save(next: true),
+                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                        icon: const Icon(Icons.add_a_photo_outlined, size: 20),
+                        label: const FittedBox(child: Text('Sepete ekle · sıradaki')),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

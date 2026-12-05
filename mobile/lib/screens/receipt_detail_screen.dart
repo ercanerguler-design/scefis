@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -20,6 +22,7 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
   String? _error;
   bool _busy = false;
   bool _changed = false;
+  Timer? _poll;
 
   @override
   void initState() {
@@ -27,12 +30,39 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     try {
       final d = await app.api.get('/api/receipts/${widget.id}');
-      if (mounted) setState(() => _r = Receipt.fromJson(d['receipt'] as Map<String, dynamic>));
+      if (!mounted) return;
+      setState(() => _r = Receipt.fromJson(d['receipt'] as Map<String, dynamic>));
+      // Yapay zekâ okuması sürüyorsa birkaç saniye sonra tekrar bak
+      _poll?.cancel();
+      if (_r!.aiStatus == 'pending') _poll = Timer(const Duration(seconds: 4), _load);
     } catch (e) {
       if (mounted) setState(() => _error = app.errorText(e));
+    }
+  }
+
+  Future<void> _reread() async {
+    setState(() => _busy = true);
+    try {
+      final d = await app.api.post('/api/receipts/${widget.id}/ai', {});
+      if (!mounted) return;
+      setState(() {
+        _r = Receipt.fromJson(d['receipt'] as Map<String, dynamic>);
+        _changed = true;
+      });
+      showSnack(context, 'Yapay zekâ fişi yeniden okudu.');
+    } catch (e) {
+      if (mounted) showSnack(context, app.errorText(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -135,6 +165,9 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
     final mine = r?.uploadedBy == me.userId;
     final canDelete = r != null && (draft ? mine : me.isManager && r.status != 'approved');
     final review = me.isManager && !draft;
+    final canEdit = r != null &&
+        ((me.isManager && r.status != 'approved') ||
+            (!me.isManager && mine && const ['draft', 'submitted', 'pending_review'].contains(r.status)));
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -144,9 +177,13 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
         appBar: AppBar(
           title: const Text('Fiş detayı'),
           actions: [
-            if (r != null &&
-                ((me.isManager && r.status != 'approved') ||
-                    (!me.isManager && mine && const ['draft', 'submitted', 'pending_review'].contains(r.status))))
+            if (canEdit && r.aiStatus != null && r.aiStatus != 'skipped')
+              IconButton(
+                tooltip: 'Yapay zekâ ile yeniden oku',
+                onPressed: _busy || r.aiStatus == 'pending' ? null : _reread,
+                icon: const Icon(Icons.auto_awesome),
+              ),
+            if (canEdit)
               IconButton(tooltip: 'Düzelt', onPressed: _busy ? null : _edit, icon: const Icon(Icons.edit_outlined)),
             if (canDelete)
               IconButton(tooltip: 'Sil', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline)),
@@ -184,14 +221,42 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                       StatusChip(status: r.status, label: r.statusLabel),
                     ],
                   ),
-                  if (r.possibleDuplicateOf != null)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: Row(children: [
-                        Icon(Icons.warning_amber_rounded, color: Brand.orange),
-                        SizedBox(width: 6),
-                        Expanded(child: Text('Aynı fiş numarası ve tutarla başka bir kayıt var (olası mükerrer).')),
-                      ]),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    if (r.docKind != 'receipt')
+                      Chip(label: Text(r.docKindLabel), visualDensity: VisualDensity.compact),
+                    AiBadge(r: r),
+                  ]),
+                  FlagList(flags: r.flags),
+                  if (r.aiFixed > 0)
+                    Card(
+                      elevation: 0,
+                      margin: const EdgeInsets.only(top: 10),
+                      color: const Color(0xFFF2F7F4),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Yapay zekânın düzelttiği alanlar', style: TextStyle(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            for (final c in r.aiChanges.where((c) => c.applied))
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 3),
+                                child: Row(children: [
+                                  Expanded(child: Text(c.label, style: const TextStyle(color: Brand.muted))),
+                                  Text(fmtAiValue(c.field, c.from),
+                                      style: const TextStyle(decoration: TextDecoration.lineThrough, color: Brand.muted)),
+                                  const Text('  →  '),
+                                  Flexible(
+                                    child: Text(fmtAiValue(c.field, c.to),
+                                        textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  ),
+                                ]),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   if (draft)
                     const Padding(
@@ -214,6 +279,14 @@ class _ReceiptDetailScreenState extends State<ReceiptDetailScreen> {
                   _row('Litre', r.fuelLiters == null ? null : '${fmtNumber(r.fuelLiters, decimals: 3)} L'),
                   _row('Birim fiyat', r.unitPrice == null ? null : '${fmtNumber(r.unitPrice, decimals: 2)} ₺'),
                   _row('KDV', r.taxAmount == null ? null : fmtMoney(r.taxAmount)),
+                  _row('Belge', r.docKind == 'receipt' ? null : r.docKindLabel),
+                  _row('Ödeme', r.paymentLabel),
+                  _row(
+                      'Banka',
+                      [r.bankName, if (r.cardLast4 != null) '**** ${r.cardLast4}', if (r.approvalCode != null) 'Onay ${r.approvalCode}']
+                          .whereType<String>()
+                          .join(' · ')),
+                  if (r.hasMatchedSlip) _row('Banka slibi', 'Eşleşti ✓'),
                   _row('İstasyon', r.stationName),
                   _row('Ekleyen', r.uploaderName),
                   _row('Kayıt zamanı', fmtDateTime(r.createdAt)),

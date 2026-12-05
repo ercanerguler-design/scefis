@@ -134,6 +134,8 @@ export const STATUS_LABELS: Record<string, string> = {
   approved: 'Onaylandı',
   rejected: 'Reddedildi',
 };
+export const DOC_KIND_LABELS: Record<string, string> = { receipt: 'Fiş', invoice: 'Fatura', slip: 'Banka slibi' };
+export const PAYMENT_LABELS: Record<string, string> = { cash: 'Nakit', card: 'Kart', mixed: 'Nakit + kart' };
 export const ROLE_LABELS: Record<string, string> = {
   company_admin: 'Şirket yöneticisi',
   regional_manager: 'Bölge yöneticisi',

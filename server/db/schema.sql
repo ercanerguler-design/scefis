@@ -210,3 +210,33 @@ alter type receipt_status add value if not exists 'draft';
 alter table receipts add column if not exists submitted_at timestamptz;
 -- Fişi olan kullanıcı silinince kaydı korunur (fişlerde adı görünsün), hesap kapatılır
 alter table users add column if not exists deleted_at timestamptz;
+
+-- ---------- v7: yapay zekâ ile okuma, banka/ödeme bilgisi, slip-fatura, şüpheli fiş uyarıları ----------
+-- doc_kind: receipt (yazar kasa / akaryakıt fişi) | invoice (fatura, e-Arşiv) | slip (banka POS slibi)
+alter table receipts add column if not exists doc_kind text not null default 'receipt';
+alter table receipts add column if not exists payment_method text;          -- cash | card | mixed
+alter table receipts add column if not exists bank_name text;
+alter table receipts add column if not exists card_last4 text;
+alter table receipts add column if not exists approval_code text;           -- provizyon / onay kodu
+-- Banka slibi bir fişle eşleşince fişe bağlanır (toplamlarda iki kez sayılmaz)
+alter table receipts add column if not exists matched_receipt_id uuid references receipts(id) on delete set null;
+-- Yapay zekâ okuması: pending | done | error | skipped
+alter table receipts add column if not exists ai_status text;
+alter table receipts add column if not exists ai_data jsonb;
+alter table receipts add column if not exists ai_changes jsonb;             -- [{field, from, to, applied}]
+alter table receipts add column if not exists ai_at timestamptz;
+alter table receipts add column if not exists ai_error text;
+-- Telefonun ilk okuduğu değerler (personelin elle düzelttiği alanı anlamak için)
+alter table receipts add column if not exists ocr_fields jsonb;
+-- Şüpheli fiş uyarıları: [{code, level: info|warn|danger, message}]
+alter table receipts add column if not exists flags jsonb not null default '[]'::jsonb;
+create index if not exists idx_receipts_plate on receipts(company_id, vehicle_plate) where vehicle_plate is not null;
+create index if not exists idx_receipts_slip on receipts(company_id, doc_kind, total_amount) where doc_kind = 'slip';
+
+-- Günlük özet e-postası: hangi gün kime gitti (tekrar göndermemek için)
+create table if not exists daily_digests (
+  company_id uuid not null references companies(id) on delete cascade,
+  day date not null,
+  sent_at timestamptz not null default now(),
+  primary key (company_id, day)
+);

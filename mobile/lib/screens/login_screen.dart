@@ -136,7 +136,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 14),
                       const Text('FİŞ',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2, color: Color(0xFFF5A524))),
+                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 2, color: Color(0xFFF5A52A))),
                       const SizedBox(height: 4),
                       const Text('Tara. Topla. Raporla.',
                           textAlign: TextAlign.center, style: TextStyle(color: Brand.muted, fontSize: 15)),

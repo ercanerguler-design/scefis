@@ -47,6 +47,9 @@ export const GET = handle(async (req: Request) => {
   const [totals] = await query(
     `select count(*)::int as all_count,
             coalesce(sum(r.total_amount) filter (where r.status <> 'rejected'), 0)::float8 as all_total,
+            count(*) filter (where r.doc_kind = 'slip')::int as slips,
+            count(*) filter (where r.status in ('submitted', 'pending_review') and exists (
+              select 1 from jsonb_array_elements(r.flags) x where x->>'level' in ('warn', 'danger')))::int as flagged,
             count(*) filter (where r.status = 'pending_review')::int as pending,
             count(*) filter (where r.status = 'approved')::int as approved,
             count(*) filter (where r.status = 'submitted')::int as submitted,

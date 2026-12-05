@@ -58,7 +58,24 @@ class ReceiptTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (r.warnings.isNotEmpty || r.aiStatus == 'done' || r.aiStatus == 'pending')
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: r.warnings.isNotEmpty
+                    ? Text('⚠ ${r.warnings.length} uyarı',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: r.warnings.any((f) => f.level == 'danger') ? Brand.red : Brand.orange))
+                    : AiBadge(r: r, compact: true),
+              ),
+          ],
+        ),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -126,4 +143,89 @@ class EmptyState extends StatelessWidget {
           ],
         ),
       );
+}
+
+
+/// Yapay zekâ okuma durumu
+class AiBadge extends StatelessWidget {
+  final Receipt r;
+  final bool compact;
+  const AiBadge({super.key, required this.r, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final (IconData icon, String text, Color color) = switch (r.aiStatus) {
+      'pending' => (Icons.auto_awesome, 'Yapay zekâ kontrol ediyor…', Brand.navyLight),
+      'done' when r.aiFixed > 0 => (Icons.auto_fix_high, 'Yapay zekâ ${r.aiFixed} alanı düzeltti', Brand.green),
+      'done' => (Icons.verified_outlined, 'Yapay zekâ doğruladı', Brand.green),
+      'error' => (Icons.info_outline, 'Yapay zekâ okuyamadı', Brand.muted),
+      _ => (Icons.circle, '', Colors.transparent),
+    };
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: compact ? 13 : 17, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: compact ? 12 : 13.5, fontWeight: FontWeight.w600, color: color)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Şüpheli fiş uyarıları
+class FlagList extends StatelessWidget {
+  final List<ReceiptFlag> flags;
+  const FlagList({super.key, required this.flags});
+
+  @override
+  Widget build(BuildContext context) {
+    if (flags.isEmpty) return const SizedBox.shrink();
+    return Column(
+      children: [
+        for (final f in flags)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: switch (f.level) { 'danger' => const Color(0xFFFDECEC), 'warn' => const Color(0xFFFFF4E5), _ => const Color(0xFFF1F4F9) },
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  f.level == 'info' ? Icons.info_outline : Icons.warning_amber_rounded,
+                  size: 18,
+                  color: switch (f.level) { 'danger' => Brand.red, 'warn' => Brand.orange, _ => Brand.muted },
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(f.message, style: const TextStyle(fontSize: 13.5))),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Yapay zekâ değişikliğindeki değeri okunur biçime getirir
+String fmtAiValue(String field, dynamic v) {
+  if (v == null || v == '') return '—';
+  if (const ['total_amount', 'tax_amount', 'unit_price'].contains(field)) return fmtMoney((v as num).toDouble());
+  if (field == 'fuel_liters') return '${fmtNumber((v as num).toDouble(), decimals: 3)} L';
+  if (field == 'receipt_date') {
+    final d = fromIsoToTr(v.toString());
+    return d == null ? v.toString() : fmtDateTime(d);
+  }
+  if (field == 'doc_kind') return docKindLabels[v] ?? v.toString();
+  if (field == 'payment_method') return paymentLabels[v] ?? v.toString();
+  if (field == 'receipt_type') return receiptTypeLabels[v] ?? v.toString();
+  return v.toString();
 }
